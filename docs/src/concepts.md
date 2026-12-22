@@ -73,7 +73,8 @@ files of quivers. All frontends use these keys:
 | `"color"`    | `"#rrggbb"`        | a color chosen by the user, overriding that of the beer                                     |
 | `"note"`     | `String`           | a note of the user about the node                                                           |
 
-A frontend keeps its own data under its prefix: `"term."` for BrewQuiverTerm, `"app."` for
-BrewQuiverApp. [`SetView`](@ref) checks the keys without a prefix against this convention.
+A frontend keeps its own data under a prefix of its own, ending with a dot (e.g. `"app."`
+for BrewQuiverApp). [`SetView`](@ref) checks the keys without a prefix against this
+convention.
 [`layout`](@ref) computes positions in these units, and [`positions`](@ref) gives the
 stored ones or the computed ones for the nodes without.

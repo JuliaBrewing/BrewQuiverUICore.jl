@@ -4,7 +4,7 @@
 The frontend-neutral core of the BrewQuiver user interfaces: an editing [`Session`](@ref) of
 a quiver of BrewQuiver, with its file, its brew, the selection and (in later versions) the
 edit commands, their history with undo and redo, view data and layout. Plain Julia data and
-functions, shared by the terminal (BrewQuiverTerm) and graphical (BrewQuiverApp) frontends.
+functions, shared by the frontends (the graphical interfaces of BrewQuiver).
 """
 module BrewQuiverUICore
 

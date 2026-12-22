@@ -1,8 +1,8 @@
 # Writing a frontend
 
 A frontend holds a [`Session`](@ref), renders its view data, and turns what users do into
-commands. These are the patterns BrewQuiverTerm follows, and that a graphical frontend can
-follow too.
+commands. These are the patterns the frontends follow, whatever draws them: a desktop
+window, a page in the browser, or a terminal.
 
 ## Rendering
 
@@ -35,7 +35,7 @@ keeps it, and removed items leave it.
 ## Data of the frontend
 
 Keep what only your frontend needs in the nodeviews under your prefix (`"app.size"`,
-`"term.folded"`), set with [`SetView`](@ref) so that it is undoable and saved with the
+`"app.folded"`), set with [`SetView`](@ref) so that it is undoable and saved with the
 quiver; propose new unprefixed keys for the convention in this package.
 
 ## Engine additions
