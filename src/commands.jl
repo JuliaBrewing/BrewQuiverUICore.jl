@@ -668,8 +668,8 @@ _with_field(c::SetEquipmentField, v::Vessel) = _rebuild(c, v, c.field, c.value)
 
 Sets the `key` of the [`nodeview`] of the node `label` to `value`, or deletes it (`nothing`).
 Keys without a prefix follow the convention of the README (`"position"`, `"collapsed"`,
-`"color"`, `"note"`) and their values are checked; a frontend's own keys have its prefix
-(`"term."`, `"app."`). It only changes the layout: the brew is kept. Reverted by its
+`"color"`, `"note"`) and their values are checked; a frontend's own keys have a prefix of
+its own, ending with a dot (e.g. `"app."`). It only changes the layout: the brew is kept. Reverted by its
 [`Inverse`](@ref).
 """
 struct SetView{V} <: EditCommand

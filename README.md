@@ -4,8 +4,9 @@
 
 The frontend-neutral core of the user interfaces of
 [BrewQuiver.jl](https://github.com/JuliaBrewing/BrewQuiver.jl): plain Julia data and
-functions, with no terminal or graphics dependencies, shared by the terminal interface
-(BrewQuiverTerm.jl) and the graphical one (BrewQuiverApp.jl).
+functions, with no terminal or graphics dependencies, shared by its graphical interfaces: a
+standalone desktop application built with Strata.jl, and BrewQuiverApp.jl, built with
+Strata.jl and WebAssembly.
 
 The [documentation](https://JuliaBrewing.github.io/BrewQuiverUICore.jl/dev/) has the
 concepts, guides for editing, view data and writing a frontend, and the API reference.
@@ -248,9 +249,9 @@ saved in the files of quivers. All the frontends use these keys:
 | `"color"`    | `"#rrggbb"`                            | a color chosen by the user, overriding the color of the beer (from its SRM) |
 | `"note"`     | `String`                               | a note of the user about the node                       |
 
-A frontend keeps its own data under its prefix: `"term."` for BrewQuiverTerm,
-`"app."` for BrewQuiverApp (e.g. `"app.size" => [w, h]`). Keys without a prefix are
-reserved for this convention; propose new ones here.
+A frontend keeps its own data under a prefix of its own, ending with a dot (e.g. `"app."`
+for BrewQuiverApp: `"app.size" => [w, h]`). Keys without a prefix are reserved for this
+convention; propose new ones here.
 
 ## License
 

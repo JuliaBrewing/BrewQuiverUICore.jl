@@ -6,9 +6,9 @@ brewing as a quiver: a directed acyclic multigraph whose nodes are the contents 
 at the stages of the brewing, and whose arrows are the processes between them.
 
 BrewQuiverUICore holds what every interface needs and nothing that draws: plain Julia data
-and functions, with no terminal or graphics dependencies, shared by the terminal interface
-[BrewQuiverTerm.jl](https://github.com/JuliaBrewing/BrewQuiverTerm.jl) and the graphical
-one, BrewQuiverApp.jl.
+and functions, with no terminal or graphics dependencies, shared by its graphical
+interfaces: a standalone desktop application built with Strata.jl, and BrewQuiverApp.jl,
+built with Strata.jl and WebAssembly.
 
 - an editing **session**: a quiver, its file, its latest brew, the selection, and the nodes
   that changed in the last step;
