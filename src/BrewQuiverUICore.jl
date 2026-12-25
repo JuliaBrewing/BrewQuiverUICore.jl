@@ -73,7 +73,7 @@ export layout, layout!, positions, crossings
 
 # ingredients
 export WATER_AGENTS, STARTER_LIBRARY, library, set_library!, catalog, find_ingredient,
-    search_ingredients, TEMPLATES, template
+    search_ingredients, TEMPLATES, template, fresh_label, default_amount
 export inventory_rows, consume_stock!, save_library, export_recipes
 
 # models
@@ -82,5 +82,7 @@ export SetModels, MODEL_CHOICES, models_in_use, set_model
 # units
 export UNIT_CHOICES, UnitPreferences, with_unit, unit_role, preferred_unit, units, set_units!,
     units_path, load_units, save_units, contents_text, amount_role, unit_symbol
+
+include("precompile.jl")      # (last: the workload uses the whole package)
 
 end # module

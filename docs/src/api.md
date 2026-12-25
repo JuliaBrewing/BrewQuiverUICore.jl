@@ -161,6 +161,8 @@ catalog
 find_ingredient
 STARTER_LIBRARY
 search_ingredients
+fresh_label
+default_amount
 inventory_rows
 consume_stock!
 save_library

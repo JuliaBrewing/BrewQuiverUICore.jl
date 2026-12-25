@@ -31,6 +31,13 @@
         @test format(:kettle) == ":kettle"
         @test format(Remaining(10u"minute")) == "10 min remaining"
         @test format(At(70u"minute")) == "at 70 min"
+        # ingredients and priming sugars, by name (#19)
+        @test format(pale) == "Pale ale malt" && format(STARTER_LIBRARY["Citra"]) == "Citra"
+        @test format(CornSugar()) == "Corn sugar" == STARTER_LIBRARY["Corn sugar"].name
+        @test format(Sucrose()) == "Table sugar" == STARTER_LIBRARY["Table sugar"].name
+        @test format(Glucose()) == "Glucose" && format(PrimingSugar(0.3)) == "Priming sugar (30% CO₂)"
+        @test [format(f.value) for f in fields(Prime(sugar = CornSugar()))][1] == "Corn sugar"
+        @test format(UnitPreferences(), CornSugar()) == "Corn sugar"
         @test display_digits(u"sg") == 3 && display_digits(u"m") === nothing
     end
 
@@ -75,6 +82,13 @@
         s2 = Session(q)
         @test any(occursin("capacity", w) for w in node_summary(s2, :kettle).warnings)
         @test any(occursin("distilled water pH", w) for w in node_summary(s2, :mash).warnings)
+        # the pH warnings are among those of the session, once, as those of the node (#18)
+        ph = [w for w in warnings(s2) if occursin("distilled water pH", w.message)]
+        @test length(ph) == 1 && only(ph).node === :mash
+        @test node_summary(s2, :mash).warnings == [w.message for w in warnings(s2, :mash)]
+        @test sum(length(x.warnings) for x in node_summaries(s2)) == length(warnings(s2))
+        apply!(s2, RemoveArrow(:roast, :mash, 1)); apply!(s2, RemoveNode(:roast))
+        @test !any(w -> occursin("Roasted", w.message), warnings(s2))      # (gone with the brew)
 
         # a quiver that does not brew has no results
         f = node_summary(Session(overdrawn()), :a)

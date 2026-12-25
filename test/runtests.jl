@@ -19,7 +19,8 @@ const DATA = joinpath(@__DIR__, "data")
     @test status(s) == Brewed() && isbrewed(s)
     @test result(s)[:bottles] ≈ brew(q)[:bottles]
     @test isempty(changed(s))                   # nothing changed since it was opened
-    @test isempty(warnings(s))
+    # (only the mash pH's: the crystal malt has no distilled water pH)
+    @test only(warnings(s)).node === :mash && occursin("distilled water pH", only(warnings(s)).message)
     @test models(s) == (;)
 
     # other models
@@ -82,7 +83,7 @@ end
     w = warnings(s, :kettle)
     @test length(w) == 1 && occursin("capacity", only(w).message)
     @test isempty(warnings(s, :wort)) == false    # the wort after the boil too
-    @test all(x -> x.node in (:kettle, :wort, :chilled), warnings(s))
+    @test all(x -> x.node in (:kettle, :wort, :chilled), filter(w -> !occursin("pH", w.message), warnings(s)))
 end
 
 @testset "Files" begin
@@ -115,7 +116,7 @@ end
     @test document(quiver(import_recipe(bitter, name))) == document(quiver(import_recipe(bitter)))
     @test_throws ArgumentError import_recipe(bitter, 2)
     @test_throws ArgumentError import_recipe(bitter, "Nothing")
-    @test all(w -> w.node === nothing, warnings(s))  # the import's own warnings, if any
+    @test all(w -> w.node === nothing || occursin("pH", w.message), warnings(s))  # the import's own, and the mash pH's
 end
 
 @testset "Selection" begin
