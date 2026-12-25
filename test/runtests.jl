@@ -154,5 +154,6 @@ include("parse.jl")
 include("catalog.jl")
 include("models.jl")
 include("units.jl")
+include("styles.jl")
 
 end

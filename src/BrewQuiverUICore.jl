@@ -33,6 +33,7 @@ include("layout.jl")
 include("catalog.jl")
 include("starter.jl")
 include("templates.jl")
+include("styles.jl")
 include("models.jl")
 include("inventory.jl")
 include("units.jl")
@@ -64,7 +65,7 @@ export History, undo!, redo!, canundo, canredo, undo_description, redo_descripti
 # view data
 export format, display_digits, display_unit, parse_value, input_unit
 export NodeSummary, node_summary, node_summaries, RESULT_COLUMNS, node_color, vessel_groups,
-    results_table, ArrowSummary, arrow_summary, arrow_summaries, FieldSpec, fields,
+    results_table, ArrowSummary, ArrowParameter, arrow_summary, arrow_summaries, FieldSpec, fields,
     solid_rows, liquor_rows, mineral_rows, node_detail, timeline_rows, vessel_bookings,
     solution_rows
 
@@ -74,6 +75,9 @@ export layout, layout!, positions, crossings
 # ingredients
 export WATER_AGENTS, STARTER_LIBRARY, library, set_library!, catalog, find_ingredient,
     search_ingredients, TEMPLATES, template, fresh_label, default_amount
+
+# styles
+export Style, BJCP_STYLES, search_styles, find_style, StyleMeasure, StyleCheck, style_check
 export inventory_rows, consume_stock!, save_library, export_recipes
 
 # models
