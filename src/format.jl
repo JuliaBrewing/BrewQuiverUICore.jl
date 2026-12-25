@@ -49,7 +49,10 @@ const _SYMBOLS = Dict("minute" => "min", "hr" => "h")
 
 `x` as a string for display, e.g. `"1.052 sg"`, `"23.1 L"`, `"300 g"`, `"5.2 %"`,
 `"35 IBU"`. Plain numbers are shown with two decimals (a pH), `missing` and `nothing` as
-`"–"`.
+`"–"`. An ingredient is shown by its name, and a priming sugar of BrewingFormulas (the
+`sugar` of a `Prime` arrow) by the name of the ingredient it is in the
+[`STARTER_LIBRARY`](@ref): `"Corn sugar"`, `"Table sugar"` (sucrose), `"Glucose"`, or
+`"Priming sugar (30% CO₂)"` for a custom `PrimingSugar`.
 """
 function format(x::Unitful.Quantity; unit = display_unit(x), digits = display_digits(unit))
     v = ustrip(unit, x)
@@ -63,6 +66,11 @@ format(x::AbstractString; kwargs...) = String(x)
 format(x::Symbol; kwargs...) = ":" * String(x)
 format(t::Remaining; kwargs...) = format(t.time) * " remaining"
 format(t::At; kwargs...) = "at " * format(t.time)
+format(i::AbstractIngredient; kwargs...) = i.name
+format(::CornSugar; kwargs...) = "Corn sugar"
+format(::Sucrose; kwargs...) = "Table sugar"
+format(::Glucose; kwargs...) = "Glucose"
+format(s::PrimingSugar; kwargs...) = "Priming sugar (" * format(100s.yield * u"percent"; digits = 0) * " CO₂)"
 
 function _number(v::Real, digits)
     digits === nothing && return _sig(v)

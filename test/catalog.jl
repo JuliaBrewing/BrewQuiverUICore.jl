@@ -75,9 +75,34 @@ end
     @test length(TEMPLATES) == 4
     for (name, description) in TEMPLATES
         s = Session(template(name))
-        @test isbrewed(s) && isempty(warnings(s)) && !isempty(description)
+        @test isbrewed(s) && !isempty(description)
+        @test all(w -> occursin("distilled water pH", w.message), warnings(s))   # (only the mash pH's)
         @test all(n -> haskey(STARTER_LIBRARY, n), keys(requirements(result(s), quiver(s))))
     end
     @test count(x -> x.kind == :product && x.abv > 1u"percent", node_summaries(Session(template("parti-gyle")))) == 2
     @test_throws ArgumentError template("no such template")
+end
+
+@testset "A free label, and a default amount (#22)" begin
+    s = Session(template("single batch"))
+    @test fresh_label(s, "Citra") === :citra
+    @test fresh_label(s, "Cascade") === :cascade_2                        # (:cascade is taken)
+    @test fresh_label(s, "Pale ale malt") === :pale_ale_malt              # (:pale is taken)
+    @test fresh_label(s, "Corn sugar") === :corn && fresh_label(s, "W-34/70") === :w
+    @test fresh_label(s, "") === :node && fresh_label(s, "2-row") === :n_2
+    @test fresh_label(s, :mash) === :mash_2
+    apply!(s, AddNode(:pale_ale_malt, STARTER_LIBRARY["Maris Otter"] => 1u"kg"))
+    @test fresh_label(s, "Pale ale malt") === :pale_ale_malt_2
+    @test default_amount(STARTER_LIBRARY["Citra"]) ≈ 25u"g" && default_amount(STARTER_LIBRARY["US-05"]) == 1
+    @test default_amount(catalog(s)["Gypsum"]) ≈ 1u"g" && default_amount(STARTER_LIBRARY["Maris Otter"]) ≈ 1u"kg"
+    us = UnitPreferences(; fermentable = u"lb", hop = u"oz")
+    set_units!(s, us)
+    @test unit(default_amount(s, STARTER_LIBRARY["Citra"])) == u"oz"
+    @test default_amount(s, STARTER_LIBRARY["Maris Otter"]) ≈ 1u"kg" && unit(default_amount(s, STARTER_LIBRARY["Maris Otter"])) == u"lb"
+    @test default_amount(s, STARTER_LIBRARY["US-05"]) == 1
+    # a new lot, as a frontend adds one
+    hop = STARTER_LIBRARY["Citra"]
+    l = fresh_label(s, hop.name)
+    apply!(s, AddNode(l, hop => default_amount(s, hop)))
+    @test amount(s, l) ≈ 25u"g"
 end

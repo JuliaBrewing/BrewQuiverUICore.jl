@@ -75,3 +75,51 @@ function find_ingredient(s::Session, text::AbstractString)
     throw(ArgumentError("$(repr(String(strip(text)))) could be " *
                         join((repr(n) for n in first(found, 8)), ", ") * (length(found) > 8 ? ", ..." : "")))
 end
+
+# ---------------------------------------------------------------------------------------
+# new lots: a free label, and a starting amount
+
+"""
+    fresh_label(s::Session, base) -> Symbol
+
+A label for a new node of `s` that no node has, from `base` (an ingredient name, or any
+text): its first word, or all its words, in lower case and joined by underscores, numbered
+if needed (`"Cascade"` gives `:cascade`, then `:cascade_2`, ...; `"Pale ale malt"` gives
+`:pale`, then `:pale_ale_malt`, then `:pale_ale_malt_2`). A label that would not start with
+a letter starts with `n_`; an empty one is `:node`.
+"""
+function fresh_label(s::Session, base)
+    q = s.quiver
+    words = [w for w in split(lowercase(string(base)), r"[^\p{L}\p{N}]+") if !isempty(w)]
+    isempty(words) && (words = ["node"])
+    occursin(r"^\p{L}", first(words)) || (words[1] = "n_" * words[1])
+    for l in unique([first(words), join(words, "_")])
+        haskey(q, Symbol(l)) || return Symbol(l)
+    end
+    stem = join(words, "_")
+    k = 2
+    while haskey(q, Symbol(stem, "_", k))
+        k += 1
+    end
+    return Symbol(stem, "_", k)
+end
+
+"""
+    default_amount(ingredient) -> Union{Unitful.Quantity, Real}
+    default_amount(s::Session, ingredient)
+
+A starting amount for a new lot of `ingredient`: 25 g of a hop, 1 (a count) of a culture,
+1 g of a salt or an acid, 1 kg of a fermentable; with a session, in the unit its
+[`UnitPreferences`](@ref) give the ingredient (e.g. 0.88 oz of a hop, 2.2 lb of a malt).
+"""
+default_amount(::Fermentable) = 1.0u"kg"
+default_amount(::Hop) = 25.0u"g"
+default_amount(::Culture) = 1.0
+default_amount(::Union{Salt, Acid}) = 1.0u"g"
+default_amount(::AbstractIngredient) = 1.0u"kg"
+function default_amount(s::Session, i::AbstractIngredient)
+    a = default_amount(i)
+    a isa Unitful.Quantity || return a
+    u = preferred_unit(s.units, unit_role(i), a)
+    return u === nothing ? a : uconvert(u, a)
+end

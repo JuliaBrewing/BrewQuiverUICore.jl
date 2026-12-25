@@ -100,8 +100,9 @@ changed(s::Session) = s.changed
     warnings(s::Session, label)
 
 The warnings of the session ([`BrewWarning`](@ref)s): those of its latest brew (vessels
-overfilled, ...) and those of loading it (e.g. the import of a recipe); or those about the
-node `label`.
+overfilled, the mash pH of the nodes with grain to mash, ...) and those of loading it (e.g.
+the import of a recipe); or those about the node `label`. The `warnings` of the
+[`NodeSummary`](@ref) of a node are the messages of those about it.
 """
 warnings(s::Session) = vcat(s.notes, s.warnings)
 warnings(s::Session, label::Symbol) = [w for w in warnings(s) if w.node === label]
@@ -144,11 +145,16 @@ function _changed(old, new::BrewResult)
     return out
 end
 
+# the warnings of a brew: the vessels overfilled, and those of the mash pH of each node
 function _brew_warnings(res::BrewResult, q::Quiver)
     out = BrewWarning[]
     for o in overfilled(res, q)
         push!(out, BrewWarning(o.node, "$(round(u"L", o.volume; digits = 2)) exceed the capacity " *
                                        "of $(round(u"L", o.capacity; digits = 2)) of the $(o.vessel)"))
+    end
+    for n in nodes(q)
+        _, messages = _mash_ph(res[n])
+        append!(out, BrewWarning(n, m) for m in messages)
     end
     return out
 end

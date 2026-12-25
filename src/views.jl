@@ -61,10 +61,10 @@ function node_summary(s::Session, label::Symbol)
     haskey(q, label) || throw(ArgumentError("there is no node labelled :$label"))
     kind = _kind(q, label)
     initial = q[label].initial
-    values, phwarnings = _results(s, label)
+    values, _ = _results(s, label)      # (the pH warnings are among those of the brew)
     return NodeSummary(label, vessel(q, label), kind,
                        kind === :lot ? contents_text(s, initial) : "", values...,
-                       node_color(s, label), vcat([w.message for w in warnings(s, label)], phwarnings),
+                       node_color(s, label), [w.message for w in warnings(s, label)],
                        label in s.changed, NodeRef(label) in s.selection)
 end
 """
