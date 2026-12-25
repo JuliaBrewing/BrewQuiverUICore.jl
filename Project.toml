@@ -15,10 +15,10 @@ Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 UnitfulBrewing = "0971afc3-6d60-4b49-b3a1-be0ef054b0bb"
 
 [sources]
-BeerJSON = {rev = "main", url = "https://github.com/JuliaBrewing/BeerJSON.jl"}
-BrewQuiver = {rev = "main", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
-BrewingFormulas = {rev = "main", url = "https://github.com/JuliaBrewing/BrewingFormulas.jl"}
-UnitfulBrewing = {rev = "main", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
+BeerJSON = {rev = "70ee6774ff886af66dcd106791ae57d3dd2b9ce2", url = "https://github.com/JuliaBrewing/BeerJSON.jl"}
+BrewQuiver = {rev = "v0.0.16", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
+BrewingFormulas = {rev = "v0.1.4", url = "https://github.com/JuliaBrewing/BrewingFormulas.jl"}
+UnitfulBrewing = {rev = "fcd08a8f9772f98ca37c0f194c48cf4240b397cd", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
 
 [compat]
 BeerJSON = "0.0.1"
