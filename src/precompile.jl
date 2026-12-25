@@ -38,6 +38,7 @@ using PrecompileTools: @setup_workload, @compile_workload
             format(s, 4.5u"kg"; role = :fermentable); format(1.050u"sg")
             parse_value(s, "25", 27.0u"L")
             search_ingredients(s, "pale")
+            search_styles("ipa"); style_check(s, :bottles, find_style("18B"))
             save!(s)
         end
     end

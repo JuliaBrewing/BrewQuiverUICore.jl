@@ -90,6 +90,11 @@
         apply!(s2, RemoveArrow(:roast, :mash, 1)); apply!(s2, RemoveNode(:roast))
         @test !any(w -> occursin("Roasted", w.message), warnings(s2))      # (gone with the brew)
 
+        # concrete fields, each quantity in a fixed unit (#21)
+        @test all(T -> T === Missing || isconcretetype(T), [u for T in fieldtypes(NodeSummary) for u in Base.uniontypes(T)])
+        @test w.volume isa typeof(1.0u"L") && w.gravity isa typeof(1.0u"sg") && w.abv isa typeof(1.0u"percent")
+        @test w.temperature isa typeof(1.0u"°C") && w.srm isa typeof(1.0u"SRM") && w.ibu isa typeof(1.0u"IBU")
+        @test isconcretetype(ArrowSummary) && isconcretetype(ArrowParameter)
         # a quiver that does not brew has no results
         f = node_summary(Session(overdrawn()), :a)
         @test f.volume === missing && f.mash_ph === missing && f.color === nothing
@@ -104,8 +109,12 @@
         t = results_table(s)
         @test t.header == ["Node", "Vessel", "Volume", "Gravity", "OG", "ABV", "IBU", "Color", "Temp.", "Mash pH"]
         @test length(t.rows) == length(nodes(quiver(s)))
-        row = t.rows[findfirst(r -> r[1] == :wort, t.rows)]
-        @test row[2] == :kettle && row[4] ≈ gravity(res[:wort])
+        @test t.rows isa Vector{Vector{String}}                       # concrete rows (#21)
+        row = t.rows[findfirst(r -> r[1] == "wort", t.rows)]
+        @test row[2] == "kettle" && row[4] == format(gravity(res[:wort]))
+        @test t.rows[1][2] == "–" && t.rows[1][end] == "–"            # a lot: no vessel, no pH
+        us = Session(single_batch(); units = UnitPreferences(; volume = u"gal"))
+        @test endswith(results_table(us).rows[findfirst(r -> r[1] == "wort", t.rows)][3], "gal")
         t2 = results_table(s; columns = [:ibu => "IBU"])
         @test t2.header == ["Node", "Vessel", "IBU"] && all(length(r) == 3 for r in t2.rows)
     end
@@ -113,9 +122,15 @@
     @testset "Arrows" begin
         a = arrow_summary(s, :cascade, :kettle, 2)
         @test a.kind == "Transfer" && a.selected
-        @test a.parameters.amount ≈ 0.025u"kg" && a.parameters.timing == Remaining(10u"minute")
-        @test !haskey(arrow_summary(s, :rested, :kettle).parameters, :retain)   # (not given)
+        p = Dict(x.name => x for x in a.parameters)                  # the fields given (#21)
+        @test p[:amount].text == "25 g" && p[:amount].value ≈ 0.025 && p[:amount].unit == "kg"
+        @test p[:timing].text == "10 min remaining" && isnan(p[:timing].value) && p[:timing].unit == ""
+        @test !any(x -> x.name === :retain, arrow_summary(s, :rested, :kettle).parameters)   # (not given)
+        @test only(x for x in arrow_summary(s, :bottling, :bottles).parameters if x.name === :sugar).text == "Corn sugar"
+        f = only(x for x in arrow_summary(Session(partigyle()), :hops, :kettle1).parameters if x.name === :amount)
+        @test f.text == "50 g"
         @test isconcretetype(typeof(a)) && isconcretetype(typeof(first(fields(Boil()))))
+        @test a.duration isa typeof(1.0u"minute") && a.moved_mass isa typeof(1.0u"kg")
         @test a.moved_mass ≈ 25u"g" && a.moved_volume ≈ 0u"L"
         b = arrow_summary(s, ArrowRef(:kettle, :wort))
         @test b.kind == "Boil" && b.duration ≈ 60u"minute"

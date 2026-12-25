@@ -7,7 +7,10 @@ s = Session(single_batch())
 ```
 
 Frontends render plain data with Unitful quantities, `missing` where a value does not
-apply, and format them at the last moment.
+apply, and format them at the last moment. The summaries ([`NodeSummary`](@ref),
+[`ArrowSummary`](@ref)) and the results table have concrete types, each quantity in a fixed
+unit (volumes in L, gravities in sg, ...), so that frontends compiled to WebAssembly can use
+them.
 
 ## Formatting and parsing
 
@@ -94,6 +97,30 @@ they accept:
 ```@example views
 t = results_table(s)
 t.header
+```
+
+Its rows are strings, as [`format`](@ref) shows the values in the units of the session:
+
+```@example views
+t.rows[findfirst(r -> r[1] == "wort", t.rows)]
+```
+
+The parameters of an arrow are [`ArrowParameter`](@ref)s, with their text for display and
+their value as a number in a unit:
+
+```@example views
+[(p.label, p.text, p.value, p.unit) for p in arrow_summary(s, :cascade, :kettle, 2).parameters]
+```
+
+## Styles
+
+[`style_check`](@ref) compares a product of the brew with a style of the BJCP 2021
+guidelines ([`BJCP_STYLES`](@ref), found with [`find_style`](@ref) or [`search_styles`](@ref)):
+the value, the range and whether it is inside, for OG, FG, ABV, IBU and color.
+
+```@example views
+c = style_check(s, :bottles, "Best Bitter")
+[(m.name, round(m.value; digits = 3), m.min, m.max, m.unit, m.inside) for m in c.measures]
 ```
 
 ```@example views

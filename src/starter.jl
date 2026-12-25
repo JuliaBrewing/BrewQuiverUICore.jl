@@ -82,29 +82,34 @@ end
 
 The names of the ingredients of the [`catalog`](@ref) of `s` matching `text`, best first:
 each word of `text` must start a word of the name, or else be found in it (ignoring case);
-the names starting with `text` come first, then those with a word starting with it, then
+(ignoring case and accents) the names starting with `text` come first, then those with a word starting with it, then
 the others, each in alphabetical order. With a `role` (`:fermentable`, `:hop`, `:culture`,
 `:agent`, see [`unit_role`](@ref)), only the ingredients of that role. For completing what
 is typed, and for lists of ingredients to choose from.
 """
 function search_ingredients(s::Session, text::AbstractString = ""; role = nothing)
-    c = catalog(s)
-    words = split(lowercase(text))
-    rank(name) = begin
-        n = lowercase(name)
-        all(w -> occursin(w, n), words) || return nothing
-        startswith(n, lowercase(strip(text))) && return 1
-        nw = split(n, r"[\s\-/()]+")
-        all(w -> any(startswith(x, w) for x in nw), words) && return 2
-        return 3
-    end
     found = Tuple{Int, String}[]
-    for (name, i) in c
+    for (name, i) in catalog(s)
         role === nothing || unit_role(i) === role || continue
-        r = rank(name)
+        r = _match_rank(name, text)
         r === nothing || push!(found, (r, name))
     end
     return [name for (_, name) in sort!(found; by = x -> (x[1], _natural(x[2])))]
+end
+
+# text compared ignoring case and accents ("kolsch" for "Kölsch")
+_fold(x) = Base.Unicode.normalize(String(x); casefold = true, stripmark = true)
+
+# how well `name` matches what is typed: `nothing` unless each word of `text` is in it
+# (ignoring case); 1 if it starts with `text`, 2 if each word starts a word of it, else 3
+function _match_rank(name::AbstractString, text::AbstractString)
+    n, t = _fold(name), _fold(strip(text))
+    words = split(t)
+    all(w -> occursin(w, n), words) || return nothing
+    startswith(n, t) && return 1
+    nw = split(n, r"[\s\-/()]+")
+    all(w -> any(startswith(x, w) for x in nw), words) && return 2
+    return 3
 end
 
 # a key sorting names in natural order: "Crystal 15" before "Crystal 120"

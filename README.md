@@ -186,20 +186,25 @@ for an empty field in the preferred unit of its role; no unit is guessed from it
 ## View data
 
 Plain data for the frontends to render, with Unitful quantities (formatted by the frontend
-with `format`), `missing` where a value does not apply:
+with `format`), `missing` where a value does not apply. The summaries and the results table
+have concrete types, each quantity in a fixed unit, so that a frontend compiled to
+WebAssembly can use them:
 
 ```julia
 format(1.0523u"sg")              # "1.052 sg"; also "23.1 L", "300 g", "5.2%", "35 IBU", "4.0 L/h"
 node_summaries(s)                # NodeSummary per node: kind, results, color, warnings, changed, selected
 node_summary(s, :wort).gravity   # 1.048 sg
 vessel_groups(s)                 # [nothing => lots, :mashtun => [...], :kettle => [...], ...]
-results_table(s)                 # (header, rows) of the results of all the nodes
+results_table(s)                 # (header, rows) of the results of all the nodes, as strings
 node_detail(s, :kettle)          # summary, initial, contents, leftover, incoming and outgoing arrows
 solid_rows(c), liquor_rows(c), mineral_rows(c)   # the parts of contents, as rows
-arrow_summaries(s)               # ArrowSummary per arrow: kind, parameters, duration, moved, released
+arrow_summaries(s)               # ArrowSummary per arrow: kind, parameters (name, label, text, value, unit),
+                                 #   duration, moved, released
 fields(Boil())                   # FieldSpecs for forms: label, value, units, fraction, optional
 timeline_rows(s; start = 8u"hr") # when each node is filled, ready and emptied
 vessel_bookings(s)               # when each vessel is busy, the makespan and the overlaps
+style_check(s, :bottles, "21A")  # OG, FG, ABV, IBU, SRM of a product against a BJCP 2021 style
+search_styles("ipa")             # the styles matching a text (name, category or id)
 solution_rows(apply!(s, Solve(...)))
 ```
 
@@ -252,6 +257,13 @@ saved in the files of quivers. All the frontends use these keys:
 A frontend keeps its own data under a prefix of its own, ending with a dot (e.g. `"app."`
 for BrewQuiverApp: `"app.size" => [w, h]`). Keys without a prefix are reserved for this
 convention; propose new ones here.
+
+## Data
+
+The beer styles in `data/bjcp2021.tsv` are the vital statistics (OG, FG, ABV, IBU and
+color) of the BJCP 2021 Beer Style Guidelines, © Beer Judge Certification Program
+([bjcp.org](https://www.bjcp.org)), converted from the BeerJSON document of
+[beerjson/bjcp-json](https://github.com/beerjson/bjcp-json) (MIT License, © 2022 BeerJSON).
 
 ## License
 

@@ -129,6 +129,7 @@ node_color
 vessel_groups
 results_table
 ArrowSummary
+ArrowParameter
 arrow_summary
 arrow_summaries
 FieldSpec
@@ -167,6 +168,18 @@ inventory_rows
 consume_stock!
 save_library
 export_recipes
+```
+
+## Styles
+
+```@docs
+Style
+BJCP_STYLES
+search_styles
+find_style
+StyleCheck
+StyleMeasure
+style_check
 ```
 
 ## Templates

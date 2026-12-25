@@ -1,5 +1,20 @@
 # View data: summaries of nodes and arrows, details, results tables, timelines and solutions,
-# as plain data with Unitful quantities, for the frontends to render (see `format`).
+# as plain data with Unitful quantities, for the frontends to render (see `format`). The
+# summaries and the results table have concrete types (each quantity in a fixed unit), so
+# that frontends compiled to WebAssembly can use them.
+
+# the concrete types of the quantities of the summaries: Float64 in a fixed unit
+const _L = typeof(1.0u"L")
+const _SG = typeof(1.0u"sg")
+const _PCT = typeof(1.0u"percent")
+const _IBU = typeof(1.0u"IBU")
+const _SRM = typeof(1.0u"SRM")
+const _DEGC = typeof(1.0u"°C")
+const _VOLS = typeof(1.0u"vols")
+const _KG = typeof(1.0u"kg")
+const _MIN = typeof(1.0u"minute")
+_in(::Type{Q}, x) where {Q} = convert(Q, uconvert(unit(Q), x))
+_in(::Type, ::Missing) = missing
 
 """
     NodeSummary
@@ -10,9 +25,10 @@ What a frontend shows of a node, from [`node_summary`](@ref):
   water), `:stage` (filled by arrows) or `:product` (a stage with no arrows leaving it);
 - `contents`: a short description of the initial contents of a lot ("4.5 kg Pale ale
   malt"), else `""`;
-- the results of the brew, `missing` where they do not apply (no liquid, not brewed):
-  `volume`, `gravity`, `original_gravity`, `abv`, `ibu`, `srm`, `temperature`,
-  `carbonation`, and `mash_ph` (a number, for nodes with grain to mash);
+- the results of the brew, `missing` where they do not apply (no liquid, not brewed), each
+  in a fixed unit: `volume` (L), `gravity` and `original_gravity` (sg), `abv` (%), `ibu`
+  (IBU), `srm` (SRM), `temperature` (°C), `carbonation` (vols), and `mash_ph` (a number,
+  for nodes with grain to mash);
 - `color`: `"#rrggbb"`, the user's color (nodeview `"color"`) or that of the beer from its
   SRM, or `nothing`;
 - `warnings` (strings), whether it `changed` in the last step, whether it is `selected`.
@@ -22,14 +38,14 @@ struct NodeSummary
     vessel::Union{Nothing, Symbol}
     kind::Symbol
     contents::String
-    volume::Union{Missing, Unitful.Quantity}
-    gravity::Union{Missing, Unitful.Quantity}
-    original_gravity::Union{Missing, Unitful.Quantity}
-    abv::Union{Missing, Unitful.Quantity}
-    ibu::Union{Missing, Unitful.Quantity}
-    srm::Union{Missing, Unitful.Quantity}
-    temperature::Union{Missing, Unitful.Quantity}
-    carbonation::Union{Missing, Unitful.Quantity}
+    volume::Union{Missing, _L}
+    gravity::Union{Missing, _SG}
+    original_gravity::Union{Missing, _SG}
+    abv::Union{Missing, _PCT}
+    ibu::Union{Missing, _IBU}
+    srm::Union{Missing, _SRM}
+    temperature::Union{Missing, _DEGC}
+    carbonation::Union{Missing, _VOLS}
     mash_ph::Union{Missing, Float64}
     color::Union{Nothing, String}
     warnings::Vector{String}
@@ -83,9 +99,9 @@ function _results(s::Session, label::Symbol)
     iszero(mass(c.liquor)) && return (_NO_RESULTS[1:end-1]..., ph), phwarnings
     m = s.result.models
     eq = m.gravity
-    return (uconvert(u"L", volume(c; eq)), gravity(c; eq), original_gravity(c; eq),
-            uconvert(u"percent", abv(m.abv, c; eq)), ibu(c; eq), srm(m.color, c; eq),
-            liquor(c).temperature, carbonation(c; eq), ph), phwarnings
+    return (_in(_L, volume(c; eq)), _in(_SG, gravity(c; eq)), _in(_SG, original_gravity(c; eq)),
+            _in(_PCT, abv(m.abv, c; eq)), _in(_IBU, ibu(c; eq)), _in(_SRM, srm(m.color, c; eq)),
+            _in(_DEGC, liquor(c).temperature), _in(_VOLS, carbonation(c; eq)), ph), phwarnings
 end
 
 # the mash pH of contents with grain to mash, and its warnings
@@ -146,13 +162,16 @@ end
 """
     results_table(s::Session; columns = RESULT_COLUMNS)
 
-The results of the nodes as a table: `(header, rows)`, with the header strings
+The results of the nodes as a table of strings: `(header, rows)`, with the header
 (`"Node"`, `"Vessel"` and those of `columns`) and a row for each node, in topological
-order, of its label, vessel and results (quantities, `missing` where they do not apply).
+order, of its label, vessel and results, as [`format`](@ref) shows them in the units of the
+session (`"–"` where they do not apply, and for a node in no vessel). The values themselves
+are in the [`NodeSummary`](@ref)s.
 """
 function results_table(s::Session; columns = RESULT_COLUMNS)
     header = ["Node"; "Vessel"; [h for (_, h) in columns]]
-    rows = [Any[x.label; x.vessel; [getfield(x, f) for (f, _) in columns]] for x in node_summaries(s)]
+    rows = Vector{String}[[String(x.label); x.vessel === nothing ? "–" : String(x.vessel);
+                           [format(s, getfield(x, f)) for (f, _) in columns]] for x in node_summaries(s)]
     return (header = header, rows = rows)
 end
 
@@ -160,25 +179,60 @@ end
 # arrows
 
 """
+    ArrowParameter
+
+A parameter of an arrow given in it (see [`ArrowSummary`](@ref)): its `name` (the field of
+the arrow), its `label` ("stand temperature"), its `text` as [`format`](@ref) shows it in
+the units of the session (`"60 min"`, `"50%"` for a fraction, `"10 min remaining"`,
+`"Corn sugar"`), and its `value` as a number in its `unit` (`unit_symbol`, e.g. `"min"`;
+`""` for a plain number), or `NaN` (and `unit` `""`) for a value that is not a number (a
+timing, a sugar).
+"""
+struct ArrowParameter
+    name::Symbol
+    label::String
+    text::String
+    value::Float64
+    unit::String
+end
+
+"""
     ArrowSummary
 
 What a frontend shows of an arrow, from [`arrow_summary`](@ref): `source`, `destination`,
-`index`, `kind` (`"Transfer"`, `"Boil"`, ...), `parameters` (the fields given, as a
-NamedTuple, e.g. `(time = 60.0 minute, stand = 0.0 minute, ...)`), its `duration`, and from the brew (`missing` if not brewed) the `moved`
-volume and mass and the `released` water and CO₂; whether it is `selected`.
+`index`, `kind` (`"Transfer"`, `"Boil"`, ...), `parameters` (the fields given in it, as
+[`ArrowParameter`](@ref)s), its `duration` (min), and from the brew (`missing` if not
+brewed) the `moved_volume` (L) and `moved_mass` (kg), and the `released_water` and
+`released_co2` (kg); whether it is `selected`.
 """
-struct ArrowSummary{P <: NamedTuple}
+struct ArrowSummary
     source::Symbol
     destination::Symbol
     index::Int
     kind::String
-    parameters::P
-    duration::Unitful.Quantity
-    moved_volume::Union{Missing, Unitful.Quantity}
-    moved_mass::Union{Missing, Unitful.Quantity}
-    released_water::Union{Missing, Unitful.Quantity}
-    released_co2::Union{Missing, Unitful.Quantity}
+    parameters::Vector{ArrowParameter}
+    duration::_MIN
+    moved_volume::Union{Missing, _L}
+    moved_mass::Union{Missing, _KG}
+    released_water::Union{Missing, _KG}
+    released_co2::Union{Missing, _KG}
     selected::Bool
+end
+
+# the parameters given in an arrow
+function _parameters(s::Session, a::AbstractArrow, src::Symbol)
+    out = ArrowParameter[]
+    for f in fields(a)
+        v = f.value
+        v === nothing && continue
+        text = f.fraction && v isa Real ? format(100v * u"percent") :
+               format(s, v; role = v isa Unitful.Mass ? something(amount_role(s.quiver[src].initial), :mass) :
+                                   unit_role(v))
+        value, u = v isa Unitful.Quantity ? (Float64(ustrip(v)), unit_symbol(unit(v))) :
+                   v isa Real ? (Float64(v), "") : (NaN, "")
+        push!(out, ArrowParameter(f.name, f.label, text, value, u))
+    end
+    return out
 end
 
 """
@@ -192,18 +246,17 @@ function arrow_summary(s::Session, src::Symbol, dst::Symbol, i::Integer = 1)
     r = ArrowRef(src, dst, i)
     isvalid_ref(s.quiver, r) || throw(ArgumentError("$r is not in the quiver"))
     a = s.quiver[src => dst, i]
-    given = Tuple(f for f in fieldnames(typeof(a)) if getfield(a, f) !== nothing)
-    params = NamedTuple{given}(Tuple(getfield(a, f) for f in given))
+    params = _parameters(s, a, src)
     moved = released = missing
     if isbrewed(s)
         ar = s.result[src => dst][i]
         moved, released = ar.moved, ar.released
     end
-    return ArrowSummary(src, dst, i, _arrow_name(a), params, duration(a),
-                        moved === missing ? missing : uconvert(u"L", volume(moved; eq = s.result.models.gravity)),
-                        moved === missing ? missing : total_mass(moved),
-                        released === missing ? missing : released.water,
-                        released === missing ? missing : released.co2,
+    return ArrowSummary(src, dst, i, _arrow_name(a), params, _in(_MIN, duration(a)),
+                        moved === missing ? missing : _in(_L, volume(moved; eq = s.result.models.gravity)),
+                        moved === missing ? missing : _in(_KG, total_mass(moved)),
+                        released === missing ? missing : _in(_KG, released.water),
+                        released === missing ? missing : _in(_KG, released.co2),
                         r in s.selection)
 end
 arrow_summary(s::Session, r::ArrowRef) = arrow_summary(s, r.source, r.destination, r.index)
