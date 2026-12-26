@@ -258,6 +258,15 @@ A frontend keeps its own data under a prefix of its own, ending with a dot (e.g.
 for BrewQuiverApp: `"app.size" => [w, h]`). Keys without a prefix are reserved for this
 convention; propose new ones here.
 
+## WebAssembly
+
+The web build of BrewQuiverApp.jl compiles this package to WebAssembly with
+[WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl). The probes in `wasm/`
+(see `wasm/README.md`) compile entry points of the paths it uses (opening a session from the
+text of a file, editing, undo, the view data, formatting and parsing, styles, layout, the
+timeline), run them in Node and compare them with native Julia; CI runs them. Those not
+compiling yet are marked as known gaps.
+
 ## Data
 
 The beer styles in `data/bjcp2021.tsv` are the vital statistics (OG, FG, ABV, IBU and
