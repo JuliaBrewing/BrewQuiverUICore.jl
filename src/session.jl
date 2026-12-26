@@ -183,9 +183,20 @@ _kg_of(p) = Float64(ustrip(u"kg", BrewQuiver.solid_mass(p)))
 # the warnings of a brew: the vessels overfilled, and those of the mash pH of each node
 function _brew_warnings(res::BrewResult, q::Quiver)
     out = BrewWarning[]
-    for o in overfilled(res, q)
-        push!(out, BrewWarning(o.node, format(o.volume; unit = u"L", digits = 2) * " exceed the capacity of " *
-                                       format(o.capacity; unit = u"L", digits = 2) * " of the " * String(o.vessel)))
+    # (as BrewQuiver's `overfilled`, without its vector of named tuples, which the WebAssembly
+    # build of Julia 1.12 cannot fill)
+    for n in res.order
+        v = vessel(q, n)
+        v === nothing && continue
+        e = equipment(q, v)
+        e === nothing && continue
+        cap = e.capacity
+        cap === nothing && continue
+        c = res[n]
+        vol = uconvert(u"L", BrewQuiver.mash_volume(volume(c; eq = res.models.gravity), BrewQuiver.grist(c)))
+        vol > cap || continue
+        push!(out, BrewWarning(n, format(vol; unit = u"L", digits = 2) * " exceed the capacity of " *
+                                  format(cap; unit = u"L", digits = 2) * " of the " * String(v)))
     end
     for n in nodes(q)
         _, messages = _mash_ph(res[n])
