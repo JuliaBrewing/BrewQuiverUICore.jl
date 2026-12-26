@@ -9,7 +9,7 @@ The preferences `p` with `unit` for `role` (one of its [`UNIT_CHOICES`](@ref), o
 where it is one).
 """
 function with_unit(p::UnitPreferences, role::Symbol, u)
-    haskey(UNIT_CHOICES, role) ||
+    role in keys(UNIT_CHOICES) ||       # (not `haskey`, which the WebAssembly build can't compile)
         _fail(() -> "$(repr(role)) is not a role of units: " * join(keys(UNIT_CHOICES), ", "))
     i = _choice_index(role, u)
     i == 0 && _fail(() -> "$u is not a unit for $role: " * join(_unit_name.(UNIT_CHOICES[role]), ", "))

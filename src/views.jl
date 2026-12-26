@@ -193,10 +193,33 @@ session (`"–"` where they do not apply, and for a node in no vessel). The valu
 are in the [`NodeSummary`](@ref)s.
 """
 function results_table(s::Session; columns = RESULT_COLUMNS)
-    header = ["Node"; "Vessel"; [h for (_, h) in columns]]
-    rows = Vector{String}[[String(x.label); x.vessel === nothing ? "–" : String(x.vessel);
-                           [format(s, getfield(x, f)) for (f, _) in columns]] for x in node_summaries(s)]
+    header = String["Node", "Vessel"]
+    for (_, h) in columns
+        push!(header, h)
+    end
+    rows = Vector{String}[]
+    for x in node_summaries(s)
+        row = String[String(x.label), x.vessel === nothing ? "–" : String(x.vessel)]
+        for (f, _) in columns
+            push!(row, _result_text(s, x, f))
+        end
+        push!(rows, row)
+    end
     return (header = header, rows = rows)
+end
+
+# the text of the result `f` of a summary (each field on its own, for the WebAssembly build)
+function _result_text(s::Session, x::NodeSummary, f::Symbol)
+    f === :volume && return format(s, x.volume)
+    f === :gravity && return format(s, x.gravity)
+    f === :original_gravity && return format(s, x.original_gravity)
+    f === :abv && return format(s, x.abv)
+    f === :ibu && return format(s, x.ibu)
+    f === :srm && return format(s, x.srm)
+    f === :temperature && return format(s, x.temperature)
+    f === :carbonation && return format(s, x.carbonation)
+    f === :mash_ph && return format(s, x.mash_ph)
+    _fail(() -> "$(repr(f)) is not a result of a node: " * join((first(c) for c in RESULT_COLUMNS), ", "))
 end
 
 # ---------------------------------------------------------------------------------------
@@ -404,11 +427,17 @@ The timeline of the brew (see `timeline`), as NamedTuples `(label, vessel, arriv
 leave)` in topological order (`leave` is `nothing` for the products), or an empty vector if
 the quiver does not brew. See also [`vessel_bookings`](@ref).
 """
-function timeline_rows(s::Session; start = 0u"minute")
+function timeline_rows(s::Session; start = 0.0u"minute")
+    rows = @NamedTuple{label::Symbol, vessel::Union{Nothing, Symbol}, arrive::_MIN, ready::_MIN,
+                       leave::Union{Nothing, _MIN}}[]
     t = _timeline(s, start)
-    t === nothing && return NamedTuple[]
-    return [(label = n, vessel = t.vessels[n], arrive = t[n].arrive, ready = t[n].ready,
-             leave = t[n].leave) for n in t.order]
+    t === nothing && return rows
+    for n in t.order
+        x = t[n]
+        push!(rows, (label = n, vessel = t.vessels[n], arrive = _in(_MIN, x.arrive), ready = _in(_MIN, x.ready),
+                     leave = x.leave === nothing ? nothing : _in(_MIN, x.leave)))
+    end
+    return rows
 end
 
 """
@@ -420,17 +449,24 @@ filled to when it is emptied (or the end of the timeline, for a product), with t
 `makespan` and the `overlaps` (see BrewQuiver), as a NamedTuple `(vessels, makespan,
 overlaps)`; `nothing` if the quiver does not brew.
 """
-function vessel_bookings(s::Session; start = 0u"minute")
+function vessel_bookings(s::Session; start = 0.0u"minute")
     t = _timeline(s, start)
     t === nothing && return nothing
-    span = makespan(t)
-    finish = start + span
-    vs = [v => [(label = n, from = t[n].arrive, to = something(t[n].leave, finish)) for n in ns]
-          for (v, ns) in vessel_groups(s) if v !== nothing]
+    span = _in(_MIN, makespan(t))
+    finish = _in(_MIN, start) + span
+    vs = Pair{Symbol, Vector{@NamedTuple{label::Symbol, from::_MIN, to::_MIN}}}[]
+    for (v, ns) in vessel_groups(s)
+        v === nothing && continue
+        bookings = @NamedTuple{label::Symbol, from::_MIN, to::_MIN}[]
+        for n in ns
+            x = t[n]
+            push!(bookings, (label = n, from = _in(_MIN, x.arrive), to = x.leave === nothing ? finish : _in(_MIN, x.leave)))
+        end
+        push!(vs, v => bookings)
+    end
     return (vessels = vs, makespan = span, overlaps = overlaps(t))
 end
-
-_timeline(s::Session, start) = isbrewed(s) ? timeline(_res(s), s.quiver; start) : nothing
+_timeline(s::Session, start) = isbrewed(s) ? timeline(_res(s), s.quiver; start = _in(_MIN, start)) : nothing
 
 """
     solution_rows(sol::Solution)

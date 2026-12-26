@@ -23,58 +23,113 @@ A layered layout of `q`: the position `[x, y]` of each node, in abstract layout 
 See [`layout!`](@ref) to write it into the nodeviews, and [`positions`](@ref).
 """
 function layout(q::Quiver; sources::Symbol = :before, sweeps::Integer = 8)
-    sources in (:before, :first) || throw(ArgumentError("sources is :before or :first, not $(repr(sources))"))
+    sources in (:before, :first) || _fail(() -> "sources is :before or :first, not $(repr(sources))")
     order = nodes(q)
     isempty(order) && return Dict{Symbol, Vector{Float64}}()
-    layer = something(_vessel_layers(q, order), _layers(q, order))
+    vl = _vessel_layers(q, order)
+    layer = vl === nothing ? _layers(q, order) : vl
     _place_sources!(layer, q, order, sources)
     # the stages first: ordered in their layers, the lots then put next to their destination
-    stages = [n for n in order if !_islot(q, n)]
-    isempty(stages) && (stages = order)
-    instage = Set(stages)
+    stages = Symbol[]
+    for n in order
+        _islot(q, n) || push!(stages, n)
+    end
+    isempty(stages) && (stages = copy(order))
+    instage = Set{Symbol}(stages)
     nlayers = maximum(values(layer)) + 1
     layers = [Symbol[] for _ in 1:nlayers]
     for n in stages
         push!(layers[layer[n] + 1], n)
     end
     # the rank of the vessel of each node, by first appearance
-    vrank = Dict{Union{Nothing, Symbol}, Int}()
+    vrank = Dict{Symbol, Int}()
     for n in order
         v = vessel(q, n)
         v === nothing || haskey(vrank, v) || (vrank[v] = length(vrank))
     end
-    group = Dict(n => _group(q, n, vrank) for n in order)
+    group = Dict{Symbol, Tuple{Int, Int}}()
+    topo = Dict{Symbol, Int}()
+    for (i, n) in enumerate(order)
+        group[n] = _group(q, n, vrank)
+        topo[n] = i
+    end
     # initial order: by group, then topological order
-    topo = Dict(n => i for (i, n) in enumerate(order))
     for l in layers
         sort!(l; by = n -> (group[n], topo[n]))
     end
-    slot = Dict(n => i - 1 for l in layers for (i, n) in enumerate(l))
+    slot = Dict{Symbol, Int}()
+    for l in layers, (i, n) in enumerate(l)
+        slot[n] = i - 1
+    end
     for k in 1:sweeps
         down = isodd(k)
         for i in (down ? (2:nlayers) : (nlayers - 1:-1:1))
-            neighbours(n) = down ? [p for p in predecessors(q, n) if p in instage && layer[p] < layer[n]] :
-                                   [d for d in successors(q, n) if d in instage && layer[d] > layer[n]]
-            _reorder!(layers[i], neighbours, slot, group)
+            _reorder!(layers[i], q, down, instage, layer, slot, group)
             for (j, n) in enumerate(layers[i])
                 slot[n] = j - 1
             end
         end
     end
-    # each lot in the free slot of its layer nearest to its destinations (those of the
-    # earliest destinations first)
-    taken = Set((layer[n], slot[n]) for n in stages)
-    lots = [n for n in order if !(n in instage)]
-    target(n) = (ds = successors(q, n); isempty(ds) ? 0.0 : sum(slot[d] for d in ds) / length(ds))
-    sort!(lots; by = n -> (minimum((layer[d] for d in successors(q, n)); init = 0), target(n), topo[n]))
+    # each lot in the free slot of its layer nearest to its destinations (by the mean slot of
+    # its destinations, then in order)
+    taken = Set{Tuple{Int, Int}}()
+    for n in stages
+        push!(taken, (layer[n], slot[n]))
+    end
+    lots = Symbol[]
+    for n in order
+        n in instage || push!(lots, n)
+    end
+    sort!(lots; by = n -> (_target(q, n, slot), topo[n]))
     for n in lots
-        t = round(Int, target(n))
-        y = first(y for y in Iterators.flatten((t + k, t - k) for k in 0:typemax(Int) - 1)
-                  if y ≥ 0 && !((layer[n], y) in taken))
+        t = round(Int, _target(q, n, slot))
+        y = _free_slot(taken, layer[n], t)
         slot[n] = y
         push!(taken, (layer[n], y))
     end
-    return Dict(n => Float64[layer[n], slot[n]] for n in order)
+    out = Dict{Symbol, Vector{Float64}}()
+    for n in order
+        out[n] = Float64[layer[n], slot[n]]
+    end
+    return out
+end
+
+# the neighbours of `n` in the layers before (`down`) or after it, among the stages
+function _neighbours(q, n::Symbol, down::Bool, instage::Set{Symbol}, layer::Dict{Symbol, Int})
+    out = Symbol[]
+    if down
+        for p in predecessors(q, n)
+            p in instage && layer[p] < layer[n] && push!(out, p)
+        end
+    else
+        for d in successors(q, n)
+            d in instage && layer[d] > layer[n] && push!(out, d)
+        end
+    end
+    return out
+end
+
+# the mean slot of the destinations of `n`
+function _target(q, n::Symbol, slot::Dict{Symbol, Int})
+    ds = successors(q, n)
+    isempty(ds) && return 0.0
+    total = 0.0
+    for d in ds
+        total += slot[d]
+    end
+    return total / length(ds)
+end
+
+# the free slot of layer `x` nearest to `t` (below it first, on equal distances)
+function _free_slot(taken::Set{Tuple{Int, Int}}, x::Int, t::Int)
+    k = 0
+    while true
+        y = t + k
+        y ≥ 0 && !((x, y) in taken) && return y
+        y = t - k
+        y ≥ 0 && !((x, y) in taken) && return y
+        k += 1
+    end
 end
 
 # a lot: a node in no vessel without arrows into it
@@ -84,43 +139,61 @@ _islot(q, n) = vessel(q, n) === nothing && isempty(predecessors(q, n))
 function _layers(q::Quiver, order)
     layer = Dict{Symbol, Int}()
     for n in order
-        ps = predecessors(q, n)
-        layer[n] = isempty(ps) ? 0 : maximum(layer[p] for p in ps) + 1
+        l = 0
+        for p in predecessors(q, n)
+            l = max(l, layer[p] + 1)
+        end
+        layer[n] = l
     end
     return layer
 end
 
+# the vessel of a stage, or the stage itself for a stage in no vessel (a vessel of its own)
+_unit(q, n::Symbol) = (v = vessel(q, n); v === nothing ? Symbol("#", n) : v)
+
 # the layer of each stage, aligned by vessel (see `layout`), or `nothing` when the vessels
 # are used in a cycle; the stages start at layer 1, after a column for the lots
-function _vessel_layers(q::Quiver, order)
-    unit(n) = something(vessel(q, n), Symbol("#", n))      # (a stage in no vessel: its own)
-    stages = [n for n in order if !_islot(q, n)]
+function _vessel_layers(q::Quiver, order)::Union{Nothing, Dict{Symbol, Int}}
+    stages = Symbol[]
+    for n in order
+        _islot(q, n) || push!(stages, n)
+    end
     # the rank of each vessel: the longest chain of vessels before it
-    rank = Dict{Symbol, Int}(unit(n) => 0 for n in stages)
+    rank = Dict{Symbol, Int}()
+    for n in stages
+        rank[_unit(q, n)] = 0
+    end
+    settled = false
     for _ in 1:length(rank)                                  # (relaxed; a cycle never settles)
         changed = false
         for n in stages, p in predecessors(q, n)
             _islot(q, p) && continue
-            (u, v) = (unit(p), unit(n))
+            u, v = _unit(q, p), _unit(q, n)
             u == v || rank[u] + 1 ≤ rank[v] || (rank[v] = rank[u] + 1; changed = true)
         end
-        changed || @goto settled
+        changed || (settled = true; break)
     end
-    return nothing
-    @label settled
+    settled || return nothing
     # the column of each stage in its vessel, and the width of each rank
     col = Dict{Symbol, Int}()
     for n in stages
-        inner = [col[p] for p in predecessors(q, n) if !_islot(q, p) && unit(p) == unit(n)]
-        col[n] = isempty(inner) ? 0 : maximum(inner) + 1
+        c = 0
+        for p in predecessors(q, n)
+            !_islot(q, p) && _unit(q, p) == _unit(q, n) && (c = max(c, col[p] + 1))
+        end
+        col[n] = c
     end
     nranks = maximum(values(rank)) + 1
     width = zeros(Int, nranks)
     for n in stages
-        width[rank[unit(n)] + 1] = max(width[rank[unit(n)] + 1], col[n] + 1)
+        r = rank[_unit(q, n)] + 1
+        width[r] = max(width[r], col[n] + 1)
     end
-    start = cumsum([1; width])                             # (column 0: the lots)
-    layer = Dict{Symbol, Int}(n => start[rank[unit(n)] + 1] + col[n] for n in stages)
+    start = cumsum(vcat(1, width))                         # (column 0: the lots)
+    layer = Dict{Symbol, Int}()
+    for n in stages
+        layer[n] = start[rank[_unit(q, n)] + 1] + col[n]
+    end
     # (an arrow within a vessel but against its order cannot happen; check the drawing
     # still goes left to right)
     for n in stages, p in predecessors(q, n)
@@ -130,12 +203,15 @@ function _vessel_layers(q::Quiver, order)
     # comes from, rather than after all the vessels of its rank
     members = Dict{Symbol, Int}()
     for n in stages
-        members[unit(n)] = get(members, unit(n), 0) + 1
+        members[_unit(q, n)] = get(members, _unit(q, n), 0) + 1
     end
     for n in stages
-        isempty(successors(q, n)) && members[unit(n)] == 1 || continue
-        ps = [p for p in predecessors(q, n) if !_islot(q, p)]
-        isempty(ps) || (layer[n] = maximum(layer[p] for p in ps) + 1)
+        isempty(successors(q, n)) && members[_unit(q, n)] == 1 || continue
+        l = -1
+        for p in predecessors(q, n)
+            _islot(q, p) || (l = max(l, layer[p] + 1))
+        end
+        l ≥ 0 && (layer[n] = l)
     end
     for n in order
         _islot(q, n) && (layer[n] = 0)
@@ -145,15 +221,19 @@ end
 
 # the lots in the first column (`:first`), or just before their first destination
 # (`:before`); then the layers start at 0
-function _place_sources!(layer, q, order, sources)
+function _place_sources!(layer::Dict{Symbol, Int}, q, order, sources::Symbol)
     for n in Iterators.reverse(order)                      # (chains of lots follow)
         _islot(q, n) || continue
         ss = successors(q, n)
         isempty(ss) && continue
-        layer[n] = sources === :first ? 0 : max(0, minimum(layer[d] for d in ss) - 1)
+        first_layer = typemax(Int)
+        for d in ss
+            first_layer = min(first_layer, layer[d])
+        end
+        layer[n] = sources === :first ? 0 : max(0, first_layer - 1)
     end
     m = minimum(values(layer))
-    for n in keys(layer)
+    for n in collect(keys(layer))
         layer[n] -= m
     end
     return layer
@@ -161,7 +241,7 @@ end
 
 # the group of a node: its vessel, or for a lot the vessel of its first destination, placed
 # before the stages of that vessel
-function _group(q, n, vrank)
+function _group(q, n::Symbol, vrank::Dict{Symbol, Int})::Tuple{Int, Int}
     v = vessel(q, n)
     v === nothing || return (vrank[v], 1)
     for d in successors(q, n)
@@ -171,19 +251,48 @@ function _group(q, n, vrank)
     return (length(vrank), 0)
 end
 
-# order a layer by barycenters, keeping the groups together (ordered by their mean
-# barycenter) and the groups of a vessel in order
-function _reorder!(l::Vector{Symbol}, neighbours, slot, group)
+# order a layer by barycenters of the neighbours before (`down`) or after it, keeping the
+# groups together (ordered by their mean barycenter) and the groups of a vessel in order
+function _reorder!(l::Vector{Symbol}, q, down::Bool, instage::Set{Symbol}, layer::Dict{Symbol, Int},
+                   slot::Dict{Symbol, Int}, group::Dict{Symbol, Tuple{Int, Int}})
     bary = Dict{Symbol, Float64}()
     for n in l
-        ns = neighbours(n)
-        bary[n] = isempty(ns) ? Float64(slot[n]) : sum(slot[p] for p in ns) / length(ns)
+        ns = _neighbours(q, n, down, instage, layer)
+        if isempty(ns)
+            bary[n] = Float64(slot[n])
+        else
+            total = 0.0
+            for p in ns
+                total += slot[p]
+            end
+            bary[n] = total / length(ns)
+        end
     end
-    groups = unique(group[n] for n in l)
-    mean(g) = (xs = [bary[n] for n in l if group[n] == g]; sum(xs) / length(xs))
-    # (groups of the same vessel keep their order: a lot before its stages)
-    gorder = sort(groups; by = g -> (mean(first(h for h in groups if h[1] == g[1])), g))
-    rank = Dict(g => i for (i, g) in enumerate(gorder))
+    groups = Tuple{Int, Int}[]
+    for n in l
+        group[n] in groups || push!(groups, group[n])
+    end
+    # the mean barycenter of each group, and of the first group of its vessel (the groups of
+    # a vessel keep their order: a lot before its stages)
+    mean = Dict{Tuple{Int, Int}, Float64}()
+    for g in groups
+        total, k = 0.0, 0
+        for n in l
+            group[n] == g && (total += bary[n]; k += 1)
+        end
+        mean[g] = total / k
+    end
+    lead = Dict{Tuple{Int, Int}, Float64}()
+    for g in groups
+        for h in groups
+            h[1] == g[1] && (lead[g] = mean[h]; break)
+        end
+    end
+    gorder = sort(groups; by = g -> (lead[g], g))
+    rank = Dict{Tuple{Int, Int}, Int}()
+    for (i, g) in enumerate(gorder)
+        rank[g] = i
+    end
     sort!(l; by = n -> (rank[group[n]], bary[n], slot[n]))
     return l
 end

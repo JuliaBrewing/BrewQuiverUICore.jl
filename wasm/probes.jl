@@ -97,7 +97,7 @@ const PROBES = [
     (name = "u_prefs", f = u_prefs, types = (Float64,), args = (4.5,), js = nothing, gap = true),
     (name = "u_open", f = u_open, types = (String,), args = (SINGLE_BATCH,), js = u_open_js, gap = false),
     (name = "u_apply", f = u_apply, types = (String,), args = (SINGLE_BATCH,), js = u_apply_js, gap = false),
-    (name = "u_undo", f = u_undo, types = (String,), args = (SINGLE_BATCH,), js = u_undo_js, gap = true),
+    (name = "u_undo", f = u_undo, types = (String,), args = (SINGLE_BATCH,), js = u_undo_js, gap = false),
     (name = "u_table", f = u_table, types = (String,), args = (SINGLE_BATCH,), js = u_table_js, gap = true),
     (name = "u_style", f = u_style, types = (String,), args = (SINGLE_BATCH,), js = u_style_js, gap = true),
     (name = "u_layout", f = u_layout, types = (String,), args = (SINGLE_BATCH,), js = u_layout_js, gap = true),

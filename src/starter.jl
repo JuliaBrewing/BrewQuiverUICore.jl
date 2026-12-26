@@ -98,7 +98,31 @@ function search_ingredients(s::Session, text::AbstractString = ""; role = nothin
 end
 
 # text compared ignoring case and accents ("kolsch" for "Kölsch")
-_fold(x) = Base.Unicode.normalize(String(x); casefold = true, stripmark = true)
+# (by a table of the accented Latin letters, not Unicode's normalization, which the
+# WebAssembly build can't compile)
+function _fold(x::AbstractString)
+    out = IOBuffer()
+    for c in x
+        if 'A' <= c <= 'Z'
+            write(out, c + 32)
+        else
+            write(out, get(_FOLDED, c, c))
+        end
+    end
+    return String(take!(out))
+end
+const _FOLDED = let d = Dict{Char, Char}()
+    for (base, accented) in ("a" => "àáâãäåāăą", "c" => "çćĉċč", "e" => "èéêëēĕėęě", "i" => "ìíîïĩīĭįı",
+                             "n" => "ñńņňŉ", "o" => "òóôõöøōŏő", "u" => "ùúûüũūŭůűų", "y" => "ýÿŷ",
+                             "s" => "śŝşš", "z" => "źżž", "g" => "ĝğġģ", "l" => "ĺļľŀł", "r" => "ŕŗř",
+                             "t" => "ţťŧ", "d" => "ďđ")
+        for c in accented
+            d[c] = base[1]
+            d[uppercase(c)] = base[1]
+        end
+    end
+    d
+end
 
 # how well `name` matches what is typed: `nothing` unless each word of `text` is in it
 # (ignoring case); 1 if it starts with `text`, 2 if each word starts a word of it, else 3
@@ -107,10 +131,23 @@ function _match_rank(name::AbstractString, text::AbstractString)
     words = split(t)
     all(w -> occursin(w, n), words) || return nothing
     startswith(n, t) && return 1
-    nw = split(n, r"[\s\-/()]+")
+    nw = split(n, c -> isspace(c) || c in "-/()"; keepempty = false)
     all(w -> any(startswith(x, w) for x in nw), words) && return 2
     return 3
 end
 
 # a key sorting names in natural order: "Crystal 15" before "Crystal 120"
-_natural(name) = replace(lowercase(name), r"\d+" => m -> lpad(m, 6, '0'))
+function _natural(name::AbstractString)
+    out, digits = IOBuffer(), IOBuffer()
+    flush_digits() = (d = String(take!(digits)); isempty(d) || write(out, lpad(d, 6, '0')))
+    for c in _fold(name)
+        if isdigit(c)
+            write(digits, c)
+        else
+            flush_digits()
+            write(out, c)
+        end
+    end
+    flush_digits()
+    return String(take!(out))
+end
