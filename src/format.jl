@@ -24,13 +24,7 @@ display_unit(x::Unitful.Quantity) = unit(x)
 display_unit(x::Unitful.Mass) = (m = abs(x); m ≥ 1u"kg" ? u"kg" : m ≥ 1u"g" || iszero(m) ? u"g" : u"mg")
 display_unit(x::Unitful.Volume) = abs(x) ≥ 1u"L" || iszero(x) ? u"L" : u"mL"
 
-"""
-    unit_symbol(unit)
-
-The symbol of `unit` as [`format`](@ref) shows it: `"mg/L"` for mg L^-1, `"L/h"`, `"min"`,
-`"%"`.
-"""
-function unit_symbol(u::Unitful.Units)
+function _unit_symbol(u::Unitful.Units)
     num, den = String[], String[]
     for t in split(string(u), ' ')
         m = match(r"^(.*?)(\^-?\d+)?$", t)
@@ -41,8 +35,19 @@ function unit_symbol(u::Unitful.Units)
     isempty(den) && return join(num, "·")
     return (isempty(num) ? "1" : join(num, "·")) * "/" * join(den, "/")
 end
-unit_symbol(::typeof(u"percent")) = "%"
+_unit_symbol(::typeof(u"percent")) = "%"
 const _SYMBOLS = Dict("minute" => "min", "hr" => "h")
+
+# (generated, after `_unit_symbol`, which its generator calls: the symbol of each unit is made
+# once, natively, when it is compiled, so that the compiled code is the text itself, without
+# the regular expressions of `_unit_symbol`)
+"""
+    unit_symbol(unit)
+
+The symbol of `unit` as [`format`](@ref) shows it: `"mg/L"` for mg L^-1, `"L/h"`, `"min"`,
+`"%"`.
+"""
+@generated unit_symbol(u::Unitful.Units) = _unit_symbol(u.instance)
 
 """
     format(x; unit = display_unit(x), digits = display_digits(unit))
@@ -74,8 +79,12 @@ format(s::PrimingSugar; kwargs...) = "Priming sugar (" * format(100s.yield * u"p
 
 function _number(v::Real, digits)
     digits === nothing && return _sig(v)
-    return Printf.format(Printf.Format("%.$(digits)f"), v)
+    return _fixed(Float64(v), Int(digits))
 end
+
+# `v` with `digits` decimals, as Printf's `%.Nf` writes it: with Base's Ryu, which Printf
+# uses (Printf itself the WebAssembly build can't compile)
+_fixed(v::Float64, digits::Int) = Base.Ryu.writefixed(v, digits)
 function _sig(v)
     r = round(v; sigdigits = 3)
     return isinteger(r) && abs(r) < 1e15 ? string(Int(r)) : string(r)

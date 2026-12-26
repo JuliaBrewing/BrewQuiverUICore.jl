@@ -24,35 +24,60 @@ apply!(s::Session, cmd::EditCommand) = last(_apply!(s, cmd))
 
 function _apply!(s::Session, cmd::EditCommand)
     before = copy(s.selection)
-    step, value = _do!(s, cmd)
+    step, value, rec = _do!(s, cmd)
     try
-        _update_brew!(s, brew_effect(cmd), step.affected, step.record, cmd)
+        _update_brew!(s, brew_effect(cmd), step.affected, rec, cmd)
     catch
         s.selection = before
         rethrow()
     end
+    step = _with_after(step, s)
     _record!(s, step, before)
     return step, value
 end
 
-# validate, record and perform a command, and update the selection (not the brew)
-function _do!(s::Session, cmd::EditCommand)
-    validate(cmd, s.quiver)
-    rec = _revert_record(s, cmd)
-    aff = affected(cmd, s.quiver)
-    value = try
-        perform!(s, cmd)
+# whether an error caught refuses what was asked (an argument not valid), rather than being
+# a bug to rethrow; and the `CommandError` of a refused command (the WebAssembly build can't
+# tell errors apart: it takes them all as refusals)
+_refused(e) = e isa Union{CommandError, ArgumentError, DomainError}
+_command_error(cmd, e::CommandError) = e
+_command_error(cmd, e) = CommandError(describe(cmd), _failure(e))
+
+# perform a command, refusing it (a `CommandError`) if it is not valid (replaced in the
+# WebAssembly build, which can't read the error)
+function _try_perform!(s::Session, cmd::EditCommand, rec)
+    try
+        return perform!(s, cmd)
     catch e
         # (BrewQuiver checks before changing anything; a snapshot is restored anyway)
         rec isa Snapshot && _revert!(s, rec)
-        e isa CommandError && rethrow()
-        e isa Union{ArgumentError, DomainError} || rethrow()
-        throw(CommandError(describe(cmd), _message(e)))
+        _refused(e) || rethrow()
+        throw(_command_error(cmd, e))
     end
+end
+
+# validate, record and perform a command, and update the selection (not the brew); the step,
+# the value of the command, and what reverts it
+function _do!(s::Session, cmd::EditCommand)
+    validate(cmd, s.quiver)
+    rec = _record_before(s, cmd)
+    aff = affected(cmd, s.quiver)
+    value = _try_perform!(s, cmd, rec)
     _update_selection!(s, cmd)
     _prune_selection!(s)
-    return Applied(cmd, rec, aff), value
+    step = Applied(cmd, rec, aff, describe(cmd), _keytext(mergekey(cmd)), brew_effect(cmd) isa LayoutOnly, nothing)
+    return step, value, rec
 end
+
+# the merge key of a command as text, to compare (its parts: symbols, numbers, strings)
+_keytext(::Nothing) = nothing
+_keytext(k::Tuple) = join(map(string, k), "\0")
+
+# what reverts a command applied to `s` (the WebAssembly build keeps a copy of the quiver:
+# its commands can't be dispatched on later), and the step with the quiver after it (kept
+# only by the WebAssembly build, for redo)
+_record_before(s::Session, cmd::EditCommand) = _revert_record(s, cmd)
+_with_after(step::Applied, s::Session) = step
 
 # what reverts `cmd` in the session: its record on the quiver, or more for the commands that
 # change the session itself
@@ -64,7 +89,7 @@ function _update_brew!(s::Session, ::Rebrews, aff, rec, cmd)
     e === nothing && return s
     if brewed
         _revert!(s, rec)
-        throw(CommandError(describe(cmd), "the quiver would no longer brew: " * _message(e)))
+        throw(CommandError(describe(cmd), "the quiver would no longer brew: " * e))
     end
     s.status = BrewFailed(e)
     return s
@@ -74,6 +99,7 @@ _update_brew!(s::Session, ::LayoutOnly, aff, rec, cmd) = (empty!(s.changed); s)
 # undo the change of the quiver recorded by `rec` (not the brew)
 _revert!(s::Session, rec::Inverse) = (perform!(s, rec.command); s)
 _revert!(s::Session, rec::Snapshot) = (s.quiver = deepcopy(rec.quiver); s)
+_revert!(s::Session, rec::QuiverCopy) = (s.quiver = _copy_quiver(rec.quiver); s)
 
 # the selection follows renamed nodes, and the arrows after a removed one
 _update_selection!(s::Session, ::EditCommand) = s

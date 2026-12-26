@@ -52,6 +52,11 @@ The models the session brews with: `DEFAULT_MODELS` with those of the session.
 """
 models_in_use(s::Session) = merge(DEFAULT_MODELS, s.models)
 
+# the models the session brews with, and its brew (when brewed): read through these, so that
+# the WebAssembly build, which brews with the default models, gives them concrete types
+_models(s::Session) = models_in_use(s)
+_res(s::Session) = s.result::BrewResult
+
 """
     set_model(s::Session, kind, model) -> SetModels
 

@@ -23,11 +23,11 @@ back to `brew`.
 See also [`open_session`](@ref), [`import_recipe`](@ref), [`save!`](@ref).
 """
 mutable struct Session{H <: History}
-    quiver::Quiver
+    quiver::QuiverType
     path::Union{Nothing, String}
     models::NamedTuple
-    result::Union{Nothing, BrewResult}
-    status::AbstractBrewStatus
+    result::Union{Nothing, BrewResult}      # (read through `_res`)
+    status::Union{Brewed, BrewFailed}
     changed::Set{Symbol}
     warnings::Vector{BrewWarning}
     # warnings that are not about the brew (e.g. of the import of a recipe), kept across brews
@@ -42,7 +42,7 @@ function Session(q::Quiver; path::Union{Nothing, AbstractString} = nothing,
                  models::NamedTuple = (;), notes = BrewWarning[], history::History = History(),
                  library::Library = Library(), units::UnitPreferences = UnitPreferences())
     s = Session{typeof(history)}(q, path === nothing ? nothing : String(path), models, nothing,
-                BrewFailed(ErrorException("not brewed yet")), Set{Symbol}(), BrewWarning[],
+                BrewFailed("not brewed yet"), Set{Symbol}(), BrewWarning[],
                 collect(BrewWarning, notes), ItemRef[], history, library, units)
     path === nothing || _mark_saved!(history)
     brew!(s)
@@ -140,17 +140,63 @@ function _changed(old, new::BrewResult)
     for n in new.order
         a = get(old.nodes, n, nothing)
         b = new.nodes[n]
-        (a === nothing || !(a.contents ≈ b.contents) || !(a.leftover ≈ b.leftover)) && push!(out, n)
+        (a === nothing || !_same(a.contents, b.contents) || !_same(a.leftover, b.leftover)) && push!(out, n)
     end
     return out
 end
 
+# the brew of the quiver of `s` from the nodes `from` (see `_brew`), or the message of the
+# error if it does not brew (replaced in the WebAssembly build, which can't read the error)
+function _try_brew(s::Session, prev, from)
+    try
+        return first(collecting(() -> _brew(s.quiver, _models(s), prev, from)))
+    catch e
+        e isa InterruptException && rethrow()
+        return _failure(e)
+    end
+end
+
+# a copy of the quiver `q`, built again through BrewQuiver (its nodes in their order of
+# construction, its arrows through the closed set of their types, its equipment), without
+# `deepcopy`, which the WebAssembly build can't compile
+function _copy_quiver(q::QuiverType)::QuiverType
+    c = Quiver()
+    for n in sort(nodes(q); by = n -> q.rank[n])
+        add!(c, n, q[n].initial; vessel = vessel(q, n))
+        merge!(nodeview(c, n), nodeview(q, n))
+    end
+    for (src, dst, a) in arrows(q)
+        BrewQuiver._on_arrow(x -> connect!(c, src => dst, x), a)
+    end
+    for (v, e) in q.equipment
+        equip!(c, v, e)
+    end
+    return c
+end
+
+# whether contents are the same, within rounding (the WebAssembly build compares them by
+# their concrete measures, see the extension)
+_same(a::Contents, b::Contents) = a ≈ b
+_val(x) = Float64(ustrip(x))
+_kg_of(p) = Float64(ustrip(u"kg", BrewQuiver.solid_mass(p)))
+
 # the warnings of a brew: the vessels overfilled, and those of the mash pH of each node
 function _brew_warnings(res::BrewResult, q::Quiver)
     out = BrewWarning[]
-    for o in overfilled(res, q)
-        push!(out, BrewWarning(o.node, "$(round(u"L", o.volume; digits = 2)) exceed the capacity " *
-                                       "of $(round(u"L", o.capacity; digits = 2)) of the $(o.vessel)"))
+    # (as BrewQuiver's `overfilled`, without its vector of named tuples, which the WebAssembly
+    # build of Julia 1.12 cannot fill)
+    for n in res.order
+        v = vessel(q, n)
+        v === nothing && continue
+        e = equipment(q, v)
+        e === nothing && continue
+        cap = e.capacity
+        cap === nothing && continue
+        c = res[n]
+        vol = uconvert(u"L", BrewQuiver.mash_volume(volume(c; eq = res.models.gravity), BrewQuiver.grist(c)))
+        vol > cap || continue
+        push!(out, BrewWarning(n, format(vol; unit = u"L", digits = 2) * " exceed the capacity of " *
+                                  format(cap; unit = u"L", digits = 2) * " of the " * String(v)))
     end
     for n in nodes(q)
         _, messages = _mash_ph(res[n])
@@ -161,7 +207,7 @@ end
 
 # install a new brew in the session
 function _install!(s::Session, res::BrewResult)
-    s.changed = _changed(s.result, res)
+    s.changed = _changed(s.result === nothing ? nothing : _res(s), res)
     s.result = res
     s.status = Brewed()
     s.warnings = _brew_warnings(res, s.quiver)
@@ -169,15 +215,12 @@ function _install!(s::Session, res::BrewResult)
 end
 
 # try to bring the brew up to date after a change of the nodes `from`; returns the
-# exception if the quiver does not brew, leaving the brew of the session as it was
-function _rebrew!(s::Session, from)
-    prev = isbrewed(s) ? s.result : nothing
-    res = try
-        first(collecting(() -> _brew(s.quiver, s.models, prev, from)))
-    catch e
-        e isa InterruptException && rethrow()
-        return e
-    end
+# message of the error if the quiver does not brew (`nothing` if it brews), leaving the
+# brew of the session as it was
+function _rebrew!(s::Session, from)::Union{Nothing, String}
+    prev = isbrewed(s) ? _res(s) : nothing
+    res = _try_brew(s, prev, from)
+    res isa String && return res
     _install!(s, res)
     return nothing
 end
@@ -255,7 +298,7 @@ of the file), which becomes the path of the session.
 """
 function save!(s::Session, path::Union{Nothing, AbstractString} = s.path)
     path === nothing && throw(ArgumentError("the session has no file yet: give a path"))
-    writejson(path, s.quiver; results = isbrewed(s) ? s.result : nothing)
+    writejson(path, s.quiver; results = isbrewed(s) ? _res(s) : nothing)
     s.path = String(path)
     _mark_saved!(s.history)
     return s
@@ -316,4 +359,12 @@ function _check_refs(s, refs)
 end
 
 # drop the refs to items no longer in the quiver (after an edit)
-_prune_selection!(s::Session) = (filter!(r -> isvalid_ref(s.quiver, r), s.selection); s)
+function _prune_selection!(s::Session)
+    keep = ItemRef[]
+    for r in s.selection      # (each kind of reference on its own, for the WebAssembly build)
+        valid = r isa NodeRef ? isvalid_ref(s.quiver, r) : r isa ArrowRef ? isvalid_ref(s.quiver, r) : false
+        valid && push!(keep, r)
+    end
+    s.selection = keep
+    return s
+end

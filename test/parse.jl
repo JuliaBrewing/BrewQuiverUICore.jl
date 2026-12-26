@@ -85,3 +85,33 @@
     apply!(s, SetAmount(:pale, parse_value("4.6 kg")))
     @test amount(s, :pale) ≈ 4.6u"kg"
 end
+
+@testset "Parsing in place of a value of a known type" begin
+    # the value of the type of what it replaces, converted to its unit
+    @test parse_as("25", 27.0u"L") === 25.0u"L"
+    @test parse_as("2500 mL", 27.0u"L") === 2.5u"L"
+    @test parse_as("6 gal", 27.0u"L") ≈ 6u"gal" && parse_as("6 gal", 27.0u"L") isa typeof(1.0u"L")
+    @test parse_as("25L", 27.0u"L") === 25.0u"L" && parse_as(".5 l", 27.0u"L") === 0.5u"L"
+    @test parse_as("1.5e1 L", 27.0u"L") === 15.0u"L"
+    @test parse_as("250", 0.3u"kg") === 0.25u"kg"                      # (in g: as shown)
+    @test parse_as("70 C", 66.0u"°C") ≈ 70u"°C" && parse_as("158F", 66.0u"°C") ≈ 70u"°C"
+    @test parse_as("12 plato", 1.050u"sg") ≈ 1.0484u"sg" rtol = 1e-4      # (gravities through the equivalence)
+    @test parse_as("4 L/h", 1.0u"L/hr") === 4.0u"L/hr" && parse_as("0.1 1/h", 1.0u"hr^-1") === 0.1u"hr^-1"
+    @test parse_as("150 ppm", 1.0u"mg/L") === 150.0u"mg/L"
+    @test parse_as("", 1.0u"L") === nothing && parse_as("–", 1.0u"L") === nothing
+    @test_throws ArgumentError parse_as("abc", 27.0u"L")
+    @test_throws ArgumentError parse_as("5 parsecs", 27.0u"L")
+    @test_throws ArgumentError parse_as("5 kg", 27.0u"L")              # (not a volume)
+    # with the preferences of a session: a number without a unit in the unit shown
+    s = Session(Quiver(); units = UnitPreferences(; volume = u"gal", fermentable = u"lb"))
+    @test parse_as(s, "6", 27.0u"L") ≈ 6u"gal"
+    @test parse_as(s, "20 L", 27.0u"L") === 20.0u"L"
+    @test parse_as(s, "10", 4.5u"kg"; role = :fermentable) ≈ 4.5359u"kg" rtol = 1e-4
+    @test parse_as(Session(Quiver()), "25", 27.0u"L") === 25.0u"L"
+    # the numbers as Base reads them, without its parsing (a C call)
+    for t in ("0", "0.0", "007", "1e-3", "-2.5", "+3", ".5", "123456789012345", "0.000795534266988229",
+              "1.0523", "6.02e23", "1.7976931348623157e308")
+        @test first(BrewQuiverUICore._read_number(t)) === parse(Float64, t)
+    end
+    @test BrewQuiverUICore._read_number(".") === nothing && BrewQuiverUICore._read_number("kg") === nothing
+end

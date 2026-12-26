@@ -264,8 +264,9 @@ The web build of BrewQuiverApp.jl compiles this package to WebAssembly with
 [WasmTarget.jl](https://github.com/GroupTherapyOrg/WasmTarget.jl). The probes in `wasm/`
 (see `wasm/README.md`) compile entry points of the paths it uses (opening a session from the
 text of a file, editing, undo, the view data, formatting and parsing, styles, layout, the
-timeline), run them in Node and compare them with native Julia; CI runs them. Those not
-compiling yet are marked as known gaps.
+timeline), run them in Node and compare them with native Julia; CI runs them. What a
+frontend in the browser does differently, and what keeps the code compilable, is in
+`wasm/README.md`.
 
 ## Data
 

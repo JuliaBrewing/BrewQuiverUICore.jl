@@ -120,6 +120,12 @@ struct Snapshot <: RevertRecord
     Snapshot(q::Quiver) = new(deepcopy(q))
 end
 
+# a copy of the quiver before a command, made without `deepcopy` (which the WebAssembly
+# build, whose history keeps these, can't compile); see `_copy_quiver`
+struct QuiverCopy <: RevertRecord
+    quiver::QuiverType
+end
+
 """
     revert_record(cmd::EditCommand, q::Quiver)
 
@@ -136,7 +142,8 @@ perform!(s, cmd::EditCommand) = perform!(s.quiver, cmd)
 
 function _fmt(x::Unitful.Quantity)
     v = round(ustrip(x); sigdigits = 4)
-    return string(isinteger(v) ? Int(v) : v, " ", unit(x))
+    # (the symbol of the unit, not its `show`, which reads the environment)
+    return string(isinteger(v) ? Int(v) : v) * (unit(x) == u"percent" ? "" : " ") * unit_symbol(unit(x))
 end
 _fmt(x::Real) = (v = round(x; sigdigits = 4); string(isinteger(v) ? Int(v) : v))
 _fmt(x::Bool) = string(x)
@@ -144,13 +151,13 @@ _fmt(::Nothing) = "nothing"
 _fmt(x::Symbol) = ":$x"
 _fmt(x) = string(x)
 
-_fmt_contents(c::Contents) = _fmt_contents(c.liquor, c.solids)
+_fmt_contents(c::Contents) = _fmt_contents(c.liquid, c.solids)
 _fmt_contents(l, solids) =
     if isempty(solids) && iszero(l)
         "nothing"
     elseif isempty(solids)
         _fmt(uconvert(u"L", volume(l)))
-    elseif iszero(l) && length(solids) == 1 && only(solids) isa Portion
+    elseif iszero(l) && length(solids) == 1 && only(solids) isa Addition
         p = only(solids)
         p.amount isa Real ? "$(_fmt(p.amount)) × $(p.ingredient.name)" :
                             "$(_fmt(uconvert(_mass_unit(p.amount), p.amount))) $(p.ingredient.name)"
@@ -181,11 +188,11 @@ end
 # the files of quivers refer to ingredients by name: two different ones cannot share a name
 function _check_names(cmd, q, label, c::Contents)
     for p in c.solids
-        p isa Portion || continue
+        p isa Addition || continue
         for n in nodes(q)
             n == label && continue
             for o in q[n].initial.solids
-                o isa Portion && o.ingredient.name == p.ingredient.name && o.ingredient != p.ingredient &&
+                o isa Addition && o.ingredient.name == p.ingredient.name && o.ingredient != p.ingredient &&
                     _refuse(cmd, "the lot :$n has another ingredient named $(repr(p.ingredient.name))")
             end
         end
@@ -249,13 +256,19 @@ affected(c::SetAmount, q::Quiver) = [c.label]
 revert_record(c::SetAmount, q::Quiver) = Inverse(SetInitial(c.label, q[c.label].initial))
 perform!(q::Quiver, c::SetAmount) = (q[c.label] = _with_amount(c, q[c.label].initial); nothing)
 
+# a lot of the addition `p` with the amount of `c` (its timing through the closed set of
+# timings); `nothing` for another solid
+_with_addition_amount(c::SetAmount, p::Addition)::Union{Nothing, Contents} =
+    BrewQuiver._on_timing(t -> _lot(Addition(p.ingredient, _portion_amount(c, c.amount); timing = t)), p.timing)
+_with_addition_amount(c::SetAmount, p)::Union{Nothing, Contents} = nothing
+
 function _with_amount(c::SetAmount, x::Contents)
     c.amount isa Bool && _refuse(c, "an amount is a mass, a volume or a count, e.g. 4.5 kg, 16 L, 2")
     _negative(c.amount) && _refuse(c, "an amount cannot be negative")
-    if iszero(x.liquor) && length(x.solids) == 1 && only(x.solids) isa Portion
-        p = only(x.solids)
-        return _lot(Portion(p.ingredient, _portion_amount(c, c.amount); timing = p.timing))
-    elseif isempty(x.solids) && !iszero(x.liquor)
+    if iszero(x.liquid) && length(x.solids) == 1
+        lot = BrewQuiver._on_solid(p -> _with_addition_amount(c, p), only(x.solids))
+        lot === nothing || return lot
+    elseif isempty(x.solids) && !iszero(x.liquid)
         old = _liquor_amount(c, x, c.amount)
         iszero(old) && _refuse(c, "there is nothing to scale in :$(c.label): set its contents instead")
         return float(uconvert(NoUnits, c.amount / old)) * x
@@ -263,7 +276,7 @@ function _with_amount(c::SetAmount, x::Contents)
     _refuse(c, ":$(c.label) is not a lot of one ingredient or of a liquor: set its contents instead")
 end
 _negative(x) = x < zero(x)
-_lot(p::Portion) = Contents(zero(Liquor), AbstractSolid[p])
+_lot(p::Addition) = Contents(zero(Liquid), AbstractSolid[p])
 _portion_amount(::SetAmount, m::Unitful.Mass) = m
 _portion_amount(::SetAmount, n::Real) = n
 _portion_amount(c::SetAmount, x) = _refuse(c, "the amount of an ingredient is a mass or a count, not $(_fmt(x))")
@@ -287,7 +300,7 @@ describe(c::SetIngredient) = "Set the ingredient of :$(c.label) to $(c.ingredien
 function validate(c::SetIngredient, q::Quiver)
     _check_node(c, q, c.label)
     x = q[c.label].initial
-    (iszero(x.liquor) && length(x.solids) == 1 && only(x.solids) isa Portion) ||
+    (iszero(x.liquid) && length(x.solids) == 1 && only(x.solids) isa Addition) ||
         _refuse(c, ":$(c.label) is not a lot of one ingredient")
     old = only(x.solids).ingredient
     typeof(old) == typeof(c.ingredient) ||
@@ -299,13 +312,13 @@ affected(c::SetIngredient, q::Quiver) = [c.label]
 revert_record(c::SetIngredient, q::Quiver) = Inverse(SetInitial(c.label, q[c.label].initial))
 perform!(q::Quiver, c::SetIngredient) = (q[c.label] = _with_ingredient(c, q[c.label].initial); nothing)
 _with_ingredient(c::SetIngredient, x::Contents) =
-    (p = only(x.solids); _lot(Portion(c.ingredient, p.amount; timing = p.timing)))
+    (p = only(x.solids); _lot(Addition(c.ingredient, p.amount; timing = p.timing)))
 
 # the liquor of a lot of liquor only (water, a salt or an acid dissolved), or a refusal
 function _liquor_lot(c, q, label)
     x = q[label].initial
-    (isempty(x.solids) && !iszero(x.liquor)) || _refuse(c, ":$label is not a lot of water or of a liquor")
-    return x.liquor
+    (isempty(x.solids) && !iszero(x.liquid)) || _refuse(c, ":$label is not a lot of water or of a liquor")
+    return x.liquid
 end
 
 """
@@ -357,8 +370,8 @@ affected(c::SetWaterProfile, q::Quiver) = [c.label]
 revert_record(c::SetWaterProfile, q::Quiver) = Inverse(SetInitial(c.label, q[c.label].initial))
 function perform!(q::Quiver, c::SetWaterProfile)
     x = q[c.label].initial
-    l = x.liquor
-    q[c.label] = Liquor(; water = l.water, temperature = l.temperature,
+    l = x.liquid
+    q[c.label] = Liquid(; water = l.water, temperature = temperature(l),
                         minerals = Minerals(c.profile, uconvert(u"L", volume(x))))
     return nothing
 end
@@ -763,5 +776,5 @@ _check_parameter(c, q, p::Amount) = foreach(l -> _check_node(c, q, l), p.labels)
 _check_parameter(c, q, p::Setting) = _check_arrow(c, q, p.edge.first, p.edge.second, p.index)
 affected(::Solve, ::Quiver) = AllNodes()
 revert_record(::Solve, q::Quiver) = Snapshot(q)
-perform!(s, c::Solve) = solve!(s.quiver, c.targets...; vary = c.vary, models = s.models,
+perform!(s, c::Solve) = solve!(s.quiver, c.targets...; vary = c.vary, models = _models(s),
                                rtol = c.rtol, maxiter = c.maxiter)

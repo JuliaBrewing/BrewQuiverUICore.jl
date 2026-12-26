@@ -45,22 +45,36 @@ temperature = u"°F")`. A [`Session`](@ref) has its preferences ([`units`](@ref)
 frontends from a configuration file ([`load_units`](@ref)).
 """
 struct UnitPreferences
-    units::Dict{Symbol, Union{Symbol, Unitful.Units}}
-    function UnitPreferences(d::AbstractDict)
-        units = Dict{Symbol, Union{Symbol, Unitful.Units}}(r => first(cs) for (r, cs) in pairs(UNIT_CHOICES))
-        for (r, u) in d
-            r = Symbol(r)
-            haskey(UNIT_CHOICES, r) ||
-                throw(ArgumentError("$(repr(r)) is not a role of units: " * join(keys(UNIT_CHOICES), ", ")))
-            u in UNIT_CHOICES[r] ||
-                throw(ArgumentError("$u is not a unit for $r: " * join(_unit_name.(UNIT_CHOICES[r]), ", ")))
-            units[r] = u
-        end
-        return new(units)
-    end
+    # the choice of each role: its index in `UNIT_CHOICES` (concrete, for the WebAssembly
+    # build; the units themselves are reached through `_on_choice`)
+    index::Dict{Symbol, Int}
 end
-UnitPreferences(; kwargs...) = UnitPreferences(Dict{Symbol, Union{Symbol, Unitful.Units}}(kwargs))
+# the defaults: the first choice of each role
+function _default_units()
+    index = Dict{Symbol, Int}()
+    for r in keys(UNIT_CHOICES)
+        index[r] = 1
+    end
+    return UnitPreferences(index)
+end
+UnitPreferences(; kwargs...) = _with_units(_default_units(), values(kwargs))
+function UnitPreferences(d::AbstractDict)
+    p = _default_units()
+    for (r, u) in d
+        p = with_unit(p, Symbol(r), u)
+    end
+    return p
+end
 
-Base.getindex(p::UnitPreferences, role::Symbol) = p.units[role]
-Base.:(==)(a::UnitPreferences, b::UnitPreferences) = a.units == b.units
+# the preferences `p` with the units of a NamedTuple `role = unit, ...` (unrolled: each unit
+# keeps its concrete type)
+_with_units(p, ::NamedTuple{()}) = p
+_with_units(p, nt::NamedTuple) = _with_units(with_unit(p, first(keys(nt)), first(nt)), Base.tail(nt))
+
+Base.getindex(p::UnitPreferences, role::Symbol) = UNIT_CHOICES[role][p.index[role]]
+Base.:(==)(a::UnitPreferences, b::UnitPreferences) = a.index == b.index
+
+# an argument not valid, with a message made only when it is thrown (the WebAssembly build,
+# which can't print every value, throws it with a message of its own)
+_fail(message) = throw(ArgumentError(message()))
 

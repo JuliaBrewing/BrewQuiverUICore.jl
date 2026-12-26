@@ -50,7 +50,7 @@ function catalog(s::Session)
     end
     q = s.quiver
     for n in nodes(q), p in q[n].initial.solids
-        p isa Portion && (out[p.ingredient.name] = p.ingredient)
+        p isa Addition && (out[p.ingredient.name] = p.ingredient)
     end
     return out
 end

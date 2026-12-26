@@ -13,10 +13,10 @@ function inventory_rows(s::Session)
     isbrewed(s) || return @NamedTuple{name::String, needed::Union{Unitful.Quantity, Real},
                                       stock::Union{Nothing, Unitful.Quantity, Real}, short::Bool}[]
     lib = s.library
-    shorts = Set(x.name for x in shortages(lib, s.result, s.quiver))
+    shorts = Set(x.name for x in shortages(lib, _res(s), s.quiver))
     return [(name = name, needed = needed, stock = haskey(lib, name) ? stock(lib, name) : nothing,
              short = name in shorts)
-            for (name, needed) in sort!(collect(requirements(s.result, s.quiver)); by = first)]
+            for (name, needed) in sort!(collect(requirements(_res(s), s.quiver)); by = first)]
 end
 
 """
@@ -28,7 +28,7 @@ quiver: it is not part of the history. Save the library with [`save_library`](@r
 """
 function consume_stock!(s::Session)
     isbrewed(s) || throw(ArgumentError("the quiver does not brew: nothing to take from the stock"))
-    _, messages = collecting(() -> consume!(s.library, s.result, s.quiver))
+    _, messages = collecting(() -> consume!(s.library, _res(s), s.quiver))
     return messages
 end
 
@@ -47,6 +47,6 @@ with the shares of its lots (see `recipes` of BrewQuiver).
 """
 function export_recipes(s::Session, path::AbstractString)
     isbrewed(s) || throw(ArgumentError("the quiver does not brew: there are no recipes to export"))
-    collecting(() -> writejson(path, s.result, s.quiver))   # (its warnings are not for the user)
+    collecting(() -> writejson(path, _res(s), s.quiver))   # (its warnings are not for the user)
     return path
 end

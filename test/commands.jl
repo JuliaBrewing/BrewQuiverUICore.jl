@@ -16,11 +16,11 @@ const EDITS = [
     SetIngredient(:pale, Fermentable("Maris Otter"; yield = 81u"percent", color = 3u"°L")) =>
         s -> only(solids(quiver(s)[:pale].initial)).ingredient.name == "Maris Otter",
     SetTemperature(:strike_water, 72u"°C") =>
-        s -> liquor(quiver(s)[:strike_water].initial).temperature ≈ 72u"°C",
+        s -> temperature(liquid(quiver(s)[:strike_water].initial)) ≈ 72u"°C",
     SetWaterProfile(:strike_water, WaterProfile(calcium = 50u"mg/L", sulfate = 100u"mg/L")) =>
         s -> profile(quiver(s)[:strike_water].initial).calcium ≈ 50u"mg/L" &&
              isapprox(volume(quiver(s)[:strike_water].initial), 16u"L"; rtol = 1e-3) &&
-             liquor(quiver(s)[:strike_water].initial).temperature ≈ 75u"°C",
+             temperature(liquid(quiver(s)[:strike_water].initial)) ≈ 75u"°C",
     SetArrow(:kettle, :wort, 1, Boil(time = 90u"minute")) =>
         s -> quiver(s)[:kettle => :wort, 1].time ≈ 90u"minute",
     SetArrowField(:kettle => :wort, 1, :time, 1.5u"hr") =>

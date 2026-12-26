@@ -86,3 +86,126 @@ end
 
 _time(t::Unitful.Time, text) = t
 _time(t, text) = throw(ArgumentError("a timing is a time, e.g. 10 min remaining or at 70 min, not $(repr(String(text)))"))
+
+# ---------------------------------------------------------------------------------------
+# parsing in place of a value of a known type, for the WebAssembly build: without regular
+# expressions, nor Base's parsing of numbers (a C call), nor Unitful's of units (`Meta.parse`)
+
+# the number at the start of `t` (`[+-]digits[.digits][e[+-]digits]`) and the rest of `t`,
+# or `nothing`
+function _read_number(t::AbstractString)
+    s = String(t)
+    i, n = firstindex(s), lastindex(s)
+    j = i
+    j <= n && s[j] in ('+', '-') && (j = nextind(s, j))
+    mantissa, digits, frac, e10, seen = Int64(0), 0, false, 0, false
+    start = j
+    while j <= n && (isdigit(s[j]) || (s[j] == '.' && !frac))
+        c = s[j]
+        if c == '.'
+            frac = true
+        elseif c == '0' && mantissa == 0
+            frac && (e10 -= 1)                             # (leading zeros: not digits)
+            seen = true
+        else
+            if digits < 18
+                mantissa = 10mantissa + (c - '0')
+                digits += 1
+                frac && (e10 -= 1)
+            elseif !frac
+                e10 += 1                                   # (digits beyond 18 dropped)
+            end
+            seen = true
+        end
+        j = nextind(s, j)
+    end
+    seen || return nothing                                 # (no digit: "", ".", "+")
+    if j <= n && s[j] in ('e', 'E')
+        k = nextind(s, j)
+        sign = 1
+        k <= n && s[k] in ('+', '-') && (sign = s[k] == '-' ? -1 : 1; k = nextind(s, k))
+        if k <= n && isdigit(s[k])
+            e = 0
+            while k <= n && isdigit(s[k])
+                e = 10e + (s[k] - '0')
+                k = nextind(s, k)
+            end
+            e10 += sign * e
+            j = k
+        end
+    end
+    x = _decimal(mantissa, e10, s[i:prevind(s, j)])
+    return (s[i] == '-' ? -x : x), s[j:end]
+end
+
+const _POWERS_OF_TEN = (1.0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13,
+                        1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22)
+
+# a decimal `mantissa × 10^e10`, correctly rounded when the mantissa has at most 53 bits and
+# the power of ten is exact (as for anything typed); else by Base's parsing of `text`
+function _decimal(mantissa::Int64, e10::Int, text::String)
+    if mantissa <= 2^53 && -22 <= e10 <= 22
+        return e10 >= 0 ? Float64(mantissa) * _POWERS_OF_TEN[e10 + 1] : Float64(mantissa) / _POWERS_OF_TEN[1 - e10]
+    end
+    return _slow_decimal(mantissa, e10, text)
+end
+_slow_decimal(mantissa, e10, text) = abs(parse(Float64, text))
+
+# the units read by name, generated as a chain: `f(unit)` for the unit named `name` (after
+# the aliases of `_UNIT_WORDS`), `f(nothing)` for another name
+const _READ_UNITS = ["kg", "g", "mg", "lb", "oz", "L", "mL", "hL", "gal", "qt", "bbl", "°C", "°F", "K",
+                     "sg", "°P", "Brix", "SRM", "EBC", "°L", "IBU", "percent", "vols", "mg/L",
+                     "minute", "hr", "d", "s", "L/kg", "qt/lb", "L/hr", "gal/hr", "hr^-1", "L/minute"]
+let body = Expr(:block)
+    for name in _READ_UNITS
+        push!(body.args, :(name == $name && return f(@u_str($name))))
+    end
+    @eval function _on_read_unit(f, name::AbstractString)
+        $body
+        return f(nothing)
+    end
+end
+
+# the name of a unit as typed, normalized: aliases, and the spellings of rates
+function _unit_name_typed(u::AbstractString)
+    t = String(strip(u))
+    t = get(_UNIT_WORDS, t, t)
+    t in ("L/h", "l/h", "L/hour") && return "L/hr"
+    t in ("gal/h",) && return "gal/hr"
+    t in ("1/h", "/h", "h^-1", "1/hr") && return "hr^-1"
+    t in ("L/min", "l/min") && return "L/minute"
+    t in ("ppm",) && return "mg/L"
+    return t
+end
+
+"""
+    parse_as(text, current; unit = display_unit(current), eq = DEFAULT_MODELS.gravity)
+
+What a user typed in place of `current` (a quantity), as a value of the type of `current`:
+the number in the unit typed (one of the units of brewing, with the aliases of
+[`parse_value`](@ref)), or in `unit` without one, converted to the unit of `current`;
+gravities through the equivalence `eq`. `nothing` for an empty text (`""`, `"-"`,
+`"nothing"`). Throws an `ArgumentError` for a text that is not such a quantity. For the
+WebAssembly build, where the value must have a concrete type.
+"""
+function parse_as(text::AbstractString, current::Q; unit = display_unit(current),
+                  eq = DEFAULT_MODELS.gravity)::Union{Nothing, Q} where {Q <: Unitful.Quantity}
+    t = strip(text)
+    lowercase(t) in ("", "-", "–", "nothing", "none") && return nothing
+    r = _read_number(t)
+    r === nothing && _fail(() -> "$(repr(String(text))) is not a number with a unit, e.g. 4.8 kg")
+    x, rest = r
+    isempty(strip(rest)) && return _typed(x * unit, Q, eq, text)
+    return _on_read_unit(u -> u === nothing ? _not_a_unit(rest, text) : _typed(x * u, Q, eq, text),
+                         _unit_name_typed(rest))
+end
+
+_not_a_unit(u, text) = _fail(() -> "$(repr(String(strip(u)))) in $(repr(String(text))) is not a unit")
+
+# the quantity `x` as one of type `Q`, gravities converted through the equivalence `eq`
+function _typed(x::Unitful.Quantity, ::Type{Q}, eq, text) where {Q}
+    u = unit(Q)
+    dimension(x) == dimension(u) && return convert(Q, uconvert(u, x))
+    unit_role(x) === :gravity && unit_role(u) === :gravity && return convert(Q, uconvert(u, x, eq))
+    _fail(() -> "$(repr(String(text))) is not a quantity in $(unit_symbol(u))")
+end
