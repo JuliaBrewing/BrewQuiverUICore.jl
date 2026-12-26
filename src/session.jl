@@ -22,12 +22,15 @@ back to `brew`.
 
 See also [`open_session`](@ref), [`import_recipe`](@ref), [`save!`](@ref).
 """
+# the type of the quivers (BrewQuiver's `Quiver` with its graph)
+const QuiverType = typeof(Quiver())
+
 mutable struct Session{H <: History}
-    quiver::Quiver
+    quiver::QuiverType
     path::Union{Nothing, String}
     models::NamedTuple
-    result::Union{Nothing, BrewResult}
-    status::AbstractBrewStatus
+    result::Union{Nothing, BrewResult}      # (read through `_res`)
+    status::Union{Brewed, BrewFailed}
     changed::Set{Symbol}
     warnings::Vector{BrewWarning}
     # warnings that are not about the brew (e.g. of the import of a recipe), kept across brews
@@ -42,7 +45,7 @@ function Session(q::Quiver; path::Union{Nothing, AbstractString} = nothing,
                  models::NamedTuple = (;), notes = BrewWarning[], history::History = History(),
                  library::Library = Library(), units::UnitPreferences = UnitPreferences())
     s = Session{typeof(history)}(q, path === nothing ? nothing : String(path), models, nothing,
-                BrewFailed(ErrorException("not brewed yet")), Set{Symbol}(), BrewWarning[],
+                BrewFailed("not brewed yet"), Set{Symbol}(), BrewWarning[],
                 collect(BrewWarning, notes), ItemRef[], history, library, units)
     path === nothing || _mark_saved!(history)
     brew!(s)
@@ -140,17 +143,34 @@ function _changed(old, new::BrewResult)
     for n in new.order
         a = get(old.nodes, n, nothing)
         b = new.nodes[n]
-        (a === nothing || !(a.contents ≈ b.contents) || !(a.leftover ≈ b.leftover)) && push!(out, n)
+        (a === nothing || !_same(a.contents, b.contents) || !_same(a.leftover, b.leftover)) && push!(out, n)
     end
     return out
 end
+
+# the brew of the quiver of `s` from the nodes `from` (see `_brew`), or the message of the
+# error if it does not brew (replaced in the WebAssembly build, which can't read the error)
+function _try_brew(s::Session, prev, from)
+    try
+        return first(collecting(() -> _brew(s.quiver, _models(s), prev, from)))
+    catch e
+        e isa InterruptException && rethrow()
+        return _failure(e)
+    end
+end
+
+# whether contents are the same, within rounding (the WebAssembly build compares them by
+# their concrete measures, see the extension)
+_same(a::Contents, b::Contents) = a ≈ b
+_val(x) = Float64(ustrip(x))
+_kg_of(p) = Float64(ustrip(u"kg", BrewQuiver.solid_mass(p)))
 
 # the warnings of a brew: the vessels overfilled, and those of the mash pH of each node
 function _brew_warnings(res::BrewResult, q::Quiver)
     out = BrewWarning[]
     for o in overfilled(res, q)
-        push!(out, BrewWarning(o.node, "$(round(u"L", o.volume; digits = 2)) exceed the capacity " *
-                                       "of $(round(u"L", o.capacity; digits = 2)) of the $(o.vessel)"))
+        push!(out, BrewWarning(o.node, format(o.volume; unit = u"L", digits = 2) * " exceed the capacity of " *
+                                       format(o.capacity; unit = u"L", digits = 2) * " of the " * String(o.vessel)))
     end
     for n in nodes(q)
         _, messages = _mash_ph(res[n])
@@ -161,7 +181,7 @@ end
 
 # install a new brew in the session
 function _install!(s::Session, res::BrewResult)
-    s.changed = _changed(s.result, res)
+    s.changed = _changed(s.result === nothing ? nothing : _res(s), res)
     s.result = res
     s.status = Brewed()
     s.warnings = _brew_warnings(res, s.quiver)
@@ -169,15 +189,12 @@ function _install!(s::Session, res::BrewResult)
 end
 
 # try to bring the brew up to date after a change of the nodes `from`; returns the
-# exception if the quiver does not brew, leaving the brew of the session as it was
-function _rebrew!(s::Session, from)
-    prev = isbrewed(s) ? s.result : nothing
-    res = try
-        first(collecting(() -> _brew(s.quiver, s.models, prev, from)))
-    catch e
-        e isa InterruptException && rethrow()
-        return e
-    end
+# message of the error if the quiver does not brew (`nothing` if it brews), leaving the
+# brew of the session as it was
+function _rebrew!(s::Session, from)::Union{Nothing, String}
+    prev = isbrewed(s) ? _res(s) : nothing
+    res = _try_brew(s, prev, from)
+    res isa String && return res
     _install!(s, res)
     return nothing
 end
@@ -255,7 +272,7 @@ of the file), which becomes the path of the session.
 """
 function save!(s::Session, path::Union{Nothing, AbstractString} = s.path)
     path === nothing && throw(ArgumentError("the session has no file yet: give a path"))
-    writejson(path, s.quiver; results = isbrewed(s) ? s.result : nothing)
+    writejson(path, s.quiver; results = isbrewed(s) ? _res(s) : nothing)
     s.path = String(path)
     _mark_saved!(s.history)
     return s

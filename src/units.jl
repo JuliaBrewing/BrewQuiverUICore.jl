@@ -5,12 +5,43 @@
 """
     with_unit(p::UnitPreferences, role, unit)
 
-The preferences `p` with `unit` for `role`.
+The preferences `p` with `unit` for `role` (one of its [`UNIT_CHOICES`](@ref), or `:auto`
+where it is one).
 """
-with_unit(p::UnitPreferences, role::Symbol, u) = UnitPreferences(merge(p.units, Dict(role => u)))
+function with_unit(p::UnitPreferences, role::Symbol, u)
+    haskey(UNIT_CHOICES, role) ||
+        _fail(() -> "$(repr(role)) is not a role of units: " * join(keys(UNIT_CHOICES), ", "))
+    i = _choice_index(role, u)
+    i == 0 && _fail(() -> "$u is not a unit for $role: " * join(_unit_name.(UNIT_CHOICES[role]), ", "))
+    index = copy(p.index)
+    index[role] = i
+    return UnitPreferences(index)
+end
 
 _unit_name(u::Unitful.Units) = unit_symbol(u)
 _unit_name(::Symbol) = "auto"
+
+# the closed sets of the choices of units: the index of the unit `u` among the choices of
+# `role` (0 if it is not one), and `f(x, unit)` for the choice `i` of `role`, each branch
+# with a unit of its own concrete type (`:auto` for the choice of the unit by the size)
+let index_body = Expr(:block), on_body = Expr(:block)
+    for (role, choices) in pairs(UNIT_CHOICES), (i, u) in enumerate(choices)
+        c = u isa Symbol ? QuoteNode(u) : u
+        push!(index_body.args, :(role === $(QuoteNode(role)) && _same_unit(u, $c) && return $i))
+        push!(on_body.args, :(role === $(QuoteNode(role)) && i == $i && return f(x, $c)))
+    end
+    @eval function _choice_index(role::Symbol, u)
+        $index_body
+        return 0
+    end
+    @eval function _on_choice(f, x, role::Symbol, i::Int)
+        $on_body
+        return f(x, :auto)
+    end
+end
+_same_unit(a::Symbol, b::Symbol) = a === b
+_same_unit(a::Unitful.Units, b::Unitful.Units) = a == b
+_same_unit(a, b) = false
 
 # ---------------------------------------------------------------------------------------
 # roles
@@ -49,10 +80,12 @@ The role of the amount of a lot (see [`unit_role`](@ref)): that of its ingredien
 of one, `:agent` for a salt or an acid dissolved, else `nothing`.
 """
 function amount_role(c::Contents)
-    length(c.solids) == 1 && only(c.solids) isa Portion && return unit_role(only(c.solids).ingredient)
-    isempty(c.solids) && iszero(c.liquor.water) && return :agent
+    length(c.solids) == 1 && return BrewQuiver._on_solid(_amount_role, only(c.solids))
+    isempty(c.solids) && iszero(c.liquid.water) && return :agent
     return nothing
 end
+_amount_role(p::Addition)::Union{Nothing, Symbol} = unit_role(p.ingredient)
+_amount_role(p)::Union{Nothing, Symbol} = nothing
 
 """
     preferred_unit(p::UnitPreferences, role, x = nothing)
@@ -91,14 +124,19 @@ Gravities are converted with the equivalence `eq` (that of the models of the ses
 Anything else is shown by [`format`](@ref).
 """
 function format(p::UnitPreferences, x::Unitful.Quantity; role = unit_role(x), eq = DEFAULT_MODELS.gravity)
-    u = preferred_unit(p, role, x)
-    u === nothing && return format(x)
-    return format(_in_unit(x, u, eq); unit = u)
+    role === nothing && return format(x)
+    haskey(p.index, role) || return format(x)
+    return _on_choice((x, u) -> _format_in(x, u, eq), x, role, p.index[role])
 end
+
+# `x` shown in the unit `u` of a choice: in the unit that suits its size for `:auto`, or when
+# `u` does not fit it (e.g. a count)
+_format_in(x, ::Symbol, eq) = format(x)
+_format_in(x, u::Unitful.Units, eq) = _fits(x, u) ? format(_in_unit(x, u, eq); unit = u) : format(x)
 format(p::UnitPreferences, t::Remaining; kwargs...) = format(p, t.time; kwargs...) * " remaining"
 format(p::UnitPreferences, t::At; kwargs...) = "at " * format(p, t.time; kwargs...)
 format(p::UnitPreferences, x; kwargs...) = format(x)
-format(s::Session, x; role = unit_role(x)) = format(s.units, x; role, eq = models_in_use(s).gravity)
+format(s::Session, x; role = unit_role(x)) = format(s.units, x; role, eq = _models(s).gravity)
 
 """
     input_unit(p::UnitPreferences, current; role = unit_role(current))
@@ -190,13 +228,14 @@ A short description of the contents of a lot, in the units of the session:
 """
 function contents_text(s::Session, c::Contents)
     p = s.units
-    if isempty(c.solids) && !iszero(c.liquor)
-        iszero(c.liquor.water) && return format(s, total_mass(c); role = :agent)
+    if isempty(c.solids) && !iszero(c.liquid)
+        iszero(c.liquid.water) && return format(s, total_mass(c); role = :agent)
         return format(s, uconvert(u"L", volume(c)); role = :volume)
-    elseif iszero(c.liquor) && length(c.solids) == 1 && only(c.solids) isa Portion
-        x = only(c.solids)
-        x.amount isa Real && return "$(_fmt(x.amount)) × $(x.ingredient.name)"
-        return format(s, x.amount; role = unit_role(x.ingredient)) * " " * x.ingredient.name
+    elseif iszero(c.liquid) && length(c.solids) == 1
+        return BrewQuiver._on_solid(x -> _addition_text(s, x), only(c.solids))
     end
     return iszero(c) ? "nothing" : "new contents"
 end
+_addition_text(s, x::Addition{<:AbstractIngredient, Float64}) = _fmt(x.amount) * " × " * x.ingredient.name
+_addition_text(s, x::Addition) = format(s, x.amount; role = unit_role(x.ingredient)) * " " * x.ingredient.name
+_addition_text(s, x) = "new contents"

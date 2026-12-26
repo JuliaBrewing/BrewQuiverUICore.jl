@@ -35,20 +35,32 @@ function _apply!(s::Session, cmd::EditCommand)
     return step, value
 end
 
+# whether an error caught refuses what was asked (an argument not valid), rather than being
+# a bug to rethrow; and the `CommandError` of a refused command (the WebAssembly build can't
+# tell errors apart: it takes them all as refusals)
+_refused(e) = e isa Union{CommandError, ArgumentError, DomainError}
+_command_error(cmd, e::CommandError) = e
+_command_error(cmd, e) = CommandError(describe(cmd), _failure(e))
+
+# perform a command, refusing it (a `CommandError`) if it is not valid (replaced in the
+# WebAssembly build, which can't read the error)
+function _try_perform!(s::Session, cmd::EditCommand, rec)
+    try
+        return perform!(s, cmd)
+    catch e
+        # (BrewQuiver checks before changing anything; a snapshot is restored anyway)
+        rec isa Snapshot && _revert!(s, rec)
+        _refused(e) || rethrow()
+        throw(_command_error(cmd, e))
+    end
+end
+
 # validate, record and perform a command, and update the selection (not the brew)
 function _do!(s::Session, cmd::EditCommand)
     validate(cmd, s.quiver)
     rec = _revert_record(s, cmd)
     aff = affected(cmd, s.quiver)
-    value = try
-        perform!(s, cmd)
-    catch e
-        # (BrewQuiver checks before changing anything; a snapshot is restored anyway)
-        rec isa Snapshot && _revert!(s, rec)
-        e isa CommandError && rethrow()
-        e isa Union{ArgumentError, DomainError} || rethrow()
-        throw(CommandError(describe(cmd), _message(e)))
-    end
+    value = _try_perform!(s, cmd, rec)
     _update_selection!(s, cmd)
     _prune_selection!(s)
     return Applied(cmd, rec, aff), value
@@ -64,7 +76,7 @@ function _update_brew!(s::Session, ::Rebrews, aff, rec, cmd)
     e === nothing && return s
     if brewed
         _revert!(s, rec)
-        throw(CommandError(describe(cmd), "the quiver would no longer brew: " * _message(e)))
+        throw(CommandError(describe(cmd), "the quiver would no longer brew: " * e))
     end
     s.status = BrewFailed(e)
     return s

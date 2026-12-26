@@ -15,15 +15,17 @@ The quiver of the session brews: its result is up to date.
 struct Brewed <: AbstractBrewStatus end
 
 """
+    BrewFailed(message)
     BrewFailed(exception)
 
 The quiver of the session does not brew (e.g. a transfer takes more than there is), with
-the `exception` thrown by the brew. A session is in this state only when its quiver was
-loaded so; edits that would make a brewing quiver fail are refused.
+the `message` of the exception thrown by the brew. A session is in this state only when its
+quiver was loaded so; edits that would make a brewing quiver fail are refused.
 """
 struct BrewFailed <: AbstractBrewStatus
-    exception::Exception
+    message::String
 end
+BrewFailed(e::Exception) = BrewFailed(_message(e))
 
 """
     isbrewed(status_or_session)
@@ -34,11 +36,15 @@ isbrewed(::Brewed) = true
 isbrewed(::BrewFailed) = false
 
 Base.show(io::IO, ::Brewed) = print(io, "Brewed()")
-Base.show(io::IO, f::BrewFailed) = print(io, "BrewFailed(", _message(f.exception), ")")
+Base.show(io::IO, f::BrewFailed) = print(io, "BrewFailed(", f.message, ")")
 
 # a one-line message of an exception
 _message(e::Exception) = sprint(showerror, e)
 _message(e::ArgumentError) = e.msg
+
+# the message of an error caught (the WebAssembly build can't read the error: it has a
+# message of its own)
+_failure(e) = _message(e)
 
 """
     BrewWarning(node, message)

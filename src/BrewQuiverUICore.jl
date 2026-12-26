@@ -12,7 +12,6 @@ using Unitful
 using UnitfulBrewing
 using BrewingFormulas
 using BrewQuiver
-import Printf
 import TOML
 import BeerJSON
 using BeerJSON: BeerJSONParser, readjson, writejson

@@ -77,9 +77,10 @@ function node_summary(s::Session, label::Symbol)
     haskey(q, label) || throw(ArgumentError("there is no node labelled :$label"))
     kind = _kind(q, label)
     initial = q[label].initial
-    values, _ = _results(s, label)      # (the pH warnings are among those of the brew)
+    r = _results(s, label)      # (the pH warnings are among those of the brew)
     return NodeSummary(label, vessel(q, label), kind,
-                       kind === :lot ? contents_text(s, initial) : "", values...,
+                       kind === :lot ? contents_text(s, initial) : "", r.volume, r.gravity,
+                       r.original_gravity, r.abv, r.ibu, r.srm, r.temperature, r.carbonation, r.mash_ph,
                        node_color(s, label), [w.message for w in warnings(s, label)],
                        label in s.changed, NodeRef(label) in s.selection)
 end
@@ -90,30 +91,52 @@ The [`NodeSummary`](@ref) of every node of `s`, in topological order.
 """
 node_summaries(s::Session) = [node_summary(s, n) for n in nodes(s.quiver)]
 
-const _NO_RESULTS = (missing, missing, missing, missing, missing, missing, missing, missing, missing)
+# the results of a node in a summary (`missing` where they do not apply)
+struct _Results
+    volume::Union{Missing, _L}
+    gravity::Union{Missing, _SG}
+    original_gravity::Union{Missing, _SG}
+    abv::Union{Missing, _PCT}
+    ibu::Union{Missing, _IBU}
+    srm::Union{Missing, _SRM}
+    temperature::Union{Missing, _DEGC}
+    carbonation::Union{Missing, _VOLS}
+    mash_ph::Union{Missing, Float64}
+end
 
 function _results(s::Session, label::Symbol)
-    isbrewed(s) || return _NO_RESULTS, String[]
-    c = s.result[label]
-    ph, phwarnings = _mash_ph(c)
-    iszero(mass(c.liquor)) && return (_NO_RESULTS[1:end-1]..., ph), phwarnings
-    m = s.result.models
+    isbrewed(s) || return _Results(missing, missing, missing, missing, missing, missing, missing, missing, missing)
+    c = _res(s)[label]
+    ph = first(_mash_ph(c))
+    iszero(mass(c.liquid)) && return _Results(missing, missing, missing, missing, missing, missing, missing, missing, ph)
+    m = _models(s)
     eq = m.gravity
-    return (_in(_L, volume(c; eq)), _in(_SG, gravity(c; eq)), _in(_SG, original_gravity(c; eq)),
-            _in(_PCT, abv(m.abv, c; eq)), _in(_IBU, ibu(c; eq)), _in(_SRM, srm(m.color, c; eq)),
-            _in(_DEGC, liquor(c).temperature), _in(_VOLS, carbonation(c; eq)), ph), phwarnings
+    return _Results(_in(_L, volume(c; eq)), _in(_SG, gravity(c; eq)), _in(_SG, original_gravity(c; eq)),
+                    _in(_PCT, abv(m.abv, c; eq)), _in(_IBU, ibu(c; eq)), _in(_SRM, srm(m.color, c; eq)),
+                    _in(_DEGC, temperature(liquid(c))), _in(_VOLS, carbonation(c; eq)), ph)
 end
+
+# whether a solid is a grain to mash (solids are read through BrewQuiver's closed set of
+# their types, so that the WebAssembly build calls their methods on concrete types)
+_is_grain(p::AbstractSolid) = BrewQuiver._on_solid(_is_grain_of, p)
+_is_grain_of(p::Addition{Fermentable}) = p.ingredient.kind === :grain
+_is_grain_of(p) = false
 
 # the mash pH of contents with grain to mash, and its warnings
 function _mash_ph(c::Contents)
-    any(p -> p isa Portion{Fermentable} && p.ingredient.kind === :grain, c.solids) ||
-        return missing, String[]
-    iszero(mass(c.liquor)) && return missing, String[]
+    any(_is_grain, c.solids) || return missing, String[]
+    iszero(mass(c.liquid)) && return missing, String[]
+    return _try_mash_ph(c)
+end
+
+# the mash pH and its warnings, or `missing` and the message of the error if it can't be
+# estimated (replaced in the WebAssembly build, which can't read the error)
+function _try_mash_ph(c::Contents)::Tuple{Union{Missing, Float64}, Vector{String}}
     ph, messages = try
         collecting(() -> mash_ph(c))
     catch e
-        e isa ArgumentError || rethrow()
-        return missing, [_message(e)]
+        _refused(e) || rethrow()
+        return missing, [_failure(e)]
     end
     return float(ph), messages
 end
@@ -128,19 +151,20 @@ alcohol, else that of the fermentable of a lot of one; `nothing` otherwise (wate
 """
 function node_color(s::Session, label::Symbol)
     c = get(nodeview(s.quiver, label), "color", nothing)
-    c === nothing || return c
+    c isa String && return c
     if isbrewed(s)
-        x = s.result[label]
-        l = x.liquor
+        x = _res(s)[label]
+        l = x.liquid
         (iszero(l.extract) && iszero(l.alcohol)) ||
-            return srm_hex(srm(s.result.models.color, x; eq = s.result.models.gravity))
+            return srm_hex(srm(_models(s).color, x; eq = _models(s).gravity))
     end
     i = s.quiver[label].initial
-    if iszero(i.liquor) && length(i.solids) == 1 && only(i.solids) isa Portion{Fermentable}
-        return srm_hex(only(i.solids).ingredient.color)
-    end
-    return nothing
+    (iszero(i.liquid) && length(i.solids) == 1) || return nothing
+    return BrewQuiver._on_solid(_malt_hex, only(i.solids))
 end
+
+_malt_hex(p::Addition{Fermentable})::Union{Nothing, String} = srm_hex(p.ingredient.color)
+_malt_hex(p)::Union{Nothing, String} = nothing
 
 """
     vessel_groups(s::Session) -> Vector{Pair}
@@ -249,11 +273,11 @@ function arrow_summary(s::Session, src::Symbol, dst::Symbol, i::Integer = 1)
     params = _parameters(s, a, src)
     moved = released = missing
     if isbrewed(s)
-        ar = s.result[src => dst][i]
+        ar = _res(s)[src => dst][i]
         moved, released = ar.moved, ar.released
     end
     return ArrowSummary(src, dst, i, _arrow_name(a), params, _in(_MIN, duration(a)),
-                        moved === missing ? missing : _in(_L, volume(moved; eq = s.result.models.gravity)),
+                        moved === missing ? missing : _in(_L, volume(moved; eq = _models(s).gravity)),
                         moved === missing ? missing : _in(_KG, total_mass(moved)),
                         released === missing ? missing : _in(_KG, released.water),
                         released === missing ? missing : _in(_KG, released.co2),
@@ -315,7 +339,7 @@ The solids of `contents`, as NamedTuples `(kind, name, amount, timing)`: `kind` 
 `Remaining`/`At`.
 """
 solid_rows(c::Contents) = [_solid_row(x) for x in c.solids]
-_solid_row(p::Portion) = (kind = "Portion", name = p.ingredient.name, amount = p.amount, timing = p.timing)
+_solid_row(p::Addition) = (kind = "Portion", name = p.ingredient.name, amount = p.amount, timing = p.timing)
 _solid_row(r::Residue) = (kind = "Residue", name = "spent grain", amount = r.mass, timing = nothing)
 _solid_row(h::HopMatter) = (kind = "HopMatter", name = "hop matter", amount = h.mass, timing = nothing)
 _solid_row(y::YeastCake) = (kind = "YeastCake", name = "yeast", amount = y.mass, timing = nothing)
@@ -328,10 +352,10 @@ The conserved quantities of the liquor of `contents`, as NamedTuples `(name, val
 extract, alcohol, iso-alpha acids, CO₂ and temperature.
 """
 function liquor_rows(c::Contents)
-    l = c.liquor
+    l = c.liquid
     return [(name = "water", value = l.water), (name = "extract", value = l.extract),
             (name = "alcohol", value = l.alcohol), (name = "iso-alpha acids", value = l.isoalpha),
-            (name = "CO₂", value = l.co2), (name = "temperature", value = l.temperature)]
+            (name = "CO₂", value = l.co2), (name = "temperature", value = temperature(l))]
 end
 
 """
@@ -341,7 +365,7 @@ The water profile of `contents` (see `profile`), as NamedTuples `(ion, concentra
 an empty vector if it has no liquid.
 """
 function mineral_rows(c::Contents)
-    iszero(c.liquor.water) && return @NamedTuple{ion::String, concentration::Unitful.Quantity}[]
+    iszero(c.liquid.water) && return @NamedTuple{ion::String, concentration::Unitful.Quantity}[]
     p = profile(c)
     return [(ion = "calcium", concentration = p.calcium), (ion = "magnesium", concentration = p.magnesium),
             (ion = "sodium", concentration = p.sodium), (ion = "chloride", concentration = p.chloride),
@@ -362,8 +386,8 @@ function node_detail(s::Session, label::Symbol)
     sm = node_summary(s, label)
     brewed = isbrewed(s)
     return (summary = sm, initial = q[label].initial,
-            contents = brewed ? s.result[label] : nothing,
-            leftover = brewed ? leftover(s.result, label) : nothing,
+            contents = brewed ? _res(s)[label] : nothing,
+            leftover = brewed ? leftover(_res(s), label) : nothing,
             incoming = ArrowSummary[arrow_summary(s, p, label, i) for p in predecessors(q, label)
                                                      for i in eachindex(q[p => label])],
             outgoing = ArrowSummary[arrow_summary(s, label, d, i) for d in successors(q, label)
@@ -406,7 +430,7 @@ function vessel_bookings(s::Session; start = 0u"minute")
     return (vessels = vs, makespan = span, overlaps = overlaps(t))
 end
 
-_timeline(s::Session, start) = isbrewed(s) ? timeline(s.result, s.quiver; start) : nothing
+_timeline(s::Session, start) = isbrewed(s) ? timeline(_res(s), s.quiver; start) : nothing
 
 """
     solution_rows(sol::Solution)
