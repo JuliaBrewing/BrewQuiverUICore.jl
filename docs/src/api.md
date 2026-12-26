@@ -120,6 +120,7 @@ format
 display_digits
 display_unit
 parse_value
+parse_as
 input_unit
 NodeSummary
 node_summary

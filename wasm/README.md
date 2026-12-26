@@ -15,7 +15,7 @@ Julia 1.12 or 1.13 (as WasmTarget) and Node 22 or later are needed. Each probe p
 compile time, the size of the `.wasm` and the native and wasm results, or the verifier
 errors of its rejection, whose full text is written to `wasm/build/<probe>.rejection.txt`.
 The run fails if a probe does not compile or its result differs from native, except for the
-probes marked `gap = true`, known not to compile yet. CI runs them
+probes marked `gap = true`, known not to compile yet (none, now). CI runs them
 (`.github/workflows/wasm.yml`).
 
 The probes take a number or the text of a file of quivers (the single-batch template),
@@ -35,9 +35,31 @@ table) is compared through a digest of its characters.
 | `u_layout(json)` | the `layout` of the quiver |
 | `u_timeline(json)` | the length of the brew day, from `vessel_bookings` |
 
-A value of the view data that may be `missing` (`Union{Missing, Q}`) is narrowed to its
-concrete type before it is used (`x isa Q ? ustrip(x) : NaN`): `ustrip` on the union fails in
-the WebAssembly build.
+## For a frontend in the browser
 
-The file input and output of the package (opening and saving files, the units file) stays
-native: the web host gives the text of a file instead.
+- Open a session from the text of a file: `Session(readjson(Quiver, IOBuffer(text)))`. The
+  file input and output of the package (opening and saving files, the units file) stays
+  native; the web host gives and takes the texts.
+- Parse what a user types with `parse_as(s, text, current)`, which gives a value of the type
+  of `current` (a command built with it has a concrete type), not with `parse_value`, whose
+  value can be of any unit.
+- Narrow a value of the view data that may be `missing` (`Union{Missing, Q}`) to its concrete
+  type before using it (`x isa Q ? ustrip(x) : NaN`): `ustrip` on the union fails.
+- What differs from the native build, by the extension
+  `ext/BrewQuiverUICoreWasmTargetExt.jl`:
+  - the brew uses the default models (`SetModels` stays native: each choice of models would
+    compile the brew again);
+  - the warnings of the engine are silenced (BrewQuiver's own build silences them), so the
+    warnings are those of UICore (vessels overfilled), not those of the mash pH;
+  - an error caught has no text of its own (a refused command says "not valid");
+  - undo and redo restore copies of the quiver, and quick successive edits are not merged
+    (there is no clock).
+
+## Keeping the code compilable
+
+The rules of BrewQuiver's `CONTRIBUTING.md` ("WebAssembly") hold here too: no call on a value
+of an abstract type (solids, ingredients, timings, arrows go through BrewQuiver's closed sets
+`_on_solid`, `_on_ingredient`, `_on_timing`, `_on_arrow`; the units of the preferences
+through `_on_choice`, the units typed through `_on_read_unit`), no `Any` containers, no
+regular expressions, `Printf`, logging or `show` of Unitful values on the compiled paths, and
+no reading of an error caught: such a function is replaced in the extension.
