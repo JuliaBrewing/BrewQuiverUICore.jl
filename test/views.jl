@@ -15,7 +15,7 @@
         @test format(67u"°C") == "67.0 °C"
         @test format(60.0u"minute") == "60 min"
         @test format(14.0u"d") == "14.0 d"
-        @test format(2.4u"vols") == "2.40 vols"
+        @test format(2.4u"volsCO2") == "2.40 vols"
         @test format(150.0u"mg/L") == "150 mg/L"
         @test format(1.0u"L/kg") == "1.00 L/kg"
         @test format(4.0u"L/hr") == "4.0 L/h"
@@ -59,7 +59,7 @@
         @test w.selected && !w.changed && isempty(w.warnings)
 
         b = node_summary(s, :bottles)
-        @test b.kind == :product && b.abv > 4u"percent" && b.carbonation > 2u"vols"
+        @test b.kind == :product && b.abv > 4u"percent" && b.carbonation > 2u"volsCO2"
         p = node_summary(s, :pale)
         @test p.kind == :lot && p.contents == "4.50 kg Pale ale malt"
         @test p.volume === missing && p.gravity === missing

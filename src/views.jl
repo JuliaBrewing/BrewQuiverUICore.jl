@@ -10,7 +10,7 @@ const _PCT = typeof(1.0u"percent")
 const _IBU = typeof(1.0u"IBU")
 const _SRM = typeof(1.0u"SRM")
 const _DEGC = typeof(1.0u"°C")
-const _VOLS = typeof(1.0u"vols")
+const _VOLS = typeof(1.0u"volsCO2")
 const _KG = typeof(1.0u"kg")
 const _MIN = typeof(1.0u"minute")
 _in(::Type{Q}, x) where {Q} = convert(Q, uconvert(unit(Q), x))
@@ -27,7 +27,8 @@ What a frontend shows of a node, from [`node_summary`](@ref):
   malt"), else `""`;
 - the results of the brew, `missing` where they do not apply (no liquid, not brewed), each
   in a fixed unit: `volume` (L), `gravity` and `original_gravity` (sg), `abv` (%), `ibu`
-  (IBU), `srm` (SRM), `temperature` (°C), `carbonation` (vols), and `mash_ph` (a number,
+  (IBU), `srm` (SRM), `temperature` (°C), `carbonation` (volsCO₂, shown as "vols"), and
+  `mash_ph` (a number,
   for nodes with grain to mash);
 - `color`: `"#rrggbb"`, the user's color (nodeview `"color"`) or that of the beer from its
   SRM, or `nothing`;

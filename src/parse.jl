@@ -15,7 +15,9 @@ const _UNIT_WORDS = Dict(
     "brix" => "Brix", "SG" => "sg", "srm" => "SRM", "ebc" => "EBC",
     "lovibond" => "°L", "Lovibond" => "°L", "degL" => "°L", "ºL" => "°L",
     # others
-    "ibu" => "IBU", "vol" => "vols", "lbs" => "lb", "ppm" => "mg/L")
+    "ibu" => "IBU", "lbs" => "lb", "ppm" => "mg/L",
+    # a carbonation: "vols" is what brewers call volumes of CO₂
+    "vol" => "volsCO2", "vols" => "volsCO2", "volsCO₂" => "volsCO2")
 
 const _NUMBER = r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(.*?)\s*$"
 
@@ -154,7 +156,7 @@ _slow_decimal(mantissa, e10, text) = abs(parse(Float64, text))
 # the units read by name, generated as a chain: `f(unit)` for the unit named `name` (after
 # the aliases of `_UNIT_WORDS`), `f(nothing)` for another name
 const _READ_UNITS = ["kg", "g", "mg", "lb", "oz", "L", "mL", "hL", "gal", "qt", "bbl", "°C", "°F", "K",
-                     "sg", "°P", "Brix", "SRM", "EBC", "°L", "IBU", "percent", "vols", "mg/L",
+                     "sg", "°P", "Brix", "SRM", "EBC", "°L", "IBU", "percent", "volsCO2", "mg/L",
                      "minute", "hr", "d", "s", "L/kg", "qt/lb", "L/hr", "gal/hr", "hr^-1", "L/minute"]
 let body = Expr(:block)
     for name in _READ_UNITS
