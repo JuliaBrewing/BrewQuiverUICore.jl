@@ -91,4 +91,10 @@ end
 # no clock in this build: edits are not merged (the time is never within the window)
 WasmTarget.@wasm_overlay UI._now(h::UI.History) = NaN
 
+
+# the numbers typed beyond the exact fast path of their parsing (more than 15 significant
+# digits, or powers of ten beyond 1e22): by the powers of ten (natively by Base's parsing,
+# a C call)
+WasmTarget.@wasm_overlay UI._slow_decimal(mantissa, e10, text) = Float64(mantissa) * 10.0^e10
+
 end

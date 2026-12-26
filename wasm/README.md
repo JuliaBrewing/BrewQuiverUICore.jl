@@ -25,7 +25,7 @@ table) is compared through a digest of its characters.
 | Probe | What it computes |
 |:------|:-----------------|
 | `u_format(sg)` | a gravity as `format` shows it |
-| `u_parse(text)` | what a user typed for a volume (`"2500 mL"`), in L |
+| `u_parse(text)` | what a user typed in place of a volume (`"2500 mL"`), in L, with `parse_as` |
 | `u_prefs(kg)` | a mass of malt shown in the unit of the preferences (lb) |
 | `u_open(json)` | a session opened from its file: the original gravity of the chilled wort, from its `node_summary` |
 | `u_apply(json)` | the same after `apply!` of `SetAmount` |

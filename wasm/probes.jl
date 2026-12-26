@@ -32,8 +32,8 @@ sg_of(x::Union{Missing, typeof(1.0u"sg")}) = x isa typeof(1.0u"sg") ? Float64(us
 # a gravity as `format` shows it (its digest)
 u_format(sg::Float64) = digest(format(sg * u"sg"))
 
-# what a user typed for a volume, read in L when it has no unit: "25", "2500 mL", "6 gal"
-u_parse(text::String) = ustrip(u"L", parse_value(text; unit = u"L"))
+# what a user typed in place of a volume of 27 L, as a volume in L: "25", "2500 mL", "6 gal"
+u_parse(text::String) = (v = parse_as(text, 27.0u"L"); v === nothing ? NaN : Float64(ustrip(v)))
 
 # a mass shown in the unit the preferences give malts (lb)
 u_prefs(kg::Float64) = digest(format(UnitPreferences(; fermentable = u"lb"), kg * u"kg"; role = :fermentable))

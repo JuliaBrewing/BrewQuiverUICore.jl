@@ -162,6 +162,21 @@ preferred unit of `role` (see [`input_unit`](@ref)).
 parse_value(s::Session, text::AbstractString, current; role = unit_role(current)) =
     parse_value(text; unit = input_unit(s.units, current; role))
 
+"""
+    parse_as(s::Session, text, current; role = unit_role(current))
+
+What a user typed in place of `current` (a quantity) in the session `s`, as a value of the
+type of `current` (see [`parse_as`](@ref)): a number without a unit is in the unit
+`current` is shown in with the preferences of `s`; gravities converted through the
+equivalence of its models. For the WebAssembly build.
+"""
+function parse_as(s::Session, text::AbstractString, current::Unitful.Quantity; role = unit_role(current))
+    eq = _models(s).gravity
+    (role === nothing || !haskey(s.units.index, role)) && return parse_as(text, current; eq)
+    return _on_choice((c, u) -> parse_as(text, c; unit = u === :auto || !_fits(c, u) ? display_unit(c) : u, eq),
+                      current, role, s.units.index[role])
+end
+
 # ---------------------------------------------------------------------------------------
 # the preferences of a session, and the configuration file
 
