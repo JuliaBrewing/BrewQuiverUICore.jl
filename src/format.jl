@@ -8,7 +8,7 @@ The number of decimals a quantity in `unit` is shown with (see [`format`](@ref))
 """
 display_digits(::Unitful.Units) = nothing
 for (u, d) in ((u"sg", 3), (u"°P", 1), (u"L", 1), (u"mL", 0), (u"kg", 2), (u"g", 0), (u"mg", 0),
-               (u"percent", 1), (u"IBU", 0), (u"SRM", 1), (u"EBC", 0), (u"vols", 2), (u"°C", 1),
+               (u"percent", 1), (u"IBU", 0), (u"SRM", 1), (u"EBC", 0), (u"volsCO2", 2), (u"°C", 1),
                (u"°F", 0), (u"minute", 0), (u"hr", 1), (u"d", 1), (u"mg/L", 0), (u"L/kg", 2),
                (u"L/hr", 1), (u"hr^-1", 2), (u"L/minute", 1), (u"g/mL", 3))
     @eval display_digits(::typeof($u)) = $d
@@ -36,7 +36,8 @@ function _unit_symbol(u::Unitful.Units)
     return (isempty(num) ? "1" : join(num, "·")) * "/" * join(den, "/")
 end
 _unit_symbol(::typeof(u"percent")) = "%"
-const _SYMBOLS = Dict("minute" => "min", "hr" => "h")
+# "vols" is what brewers call volumes of CO₂, the unit `volsCO2` of UnitfulBrewing
+const _SYMBOLS = Dict("minute" => "min", "hr" => "h", "volsCO₂" => "vols")
 
 # (generated, after `_unit_symbol`, which its generator calls: the symbol of each unit is made
 # once, natively, when it is compiled, so that the compiled code is the text itself, without

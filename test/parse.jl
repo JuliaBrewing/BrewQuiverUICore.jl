@@ -22,7 +22,7 @@
     end
     # it reads what format writes
     for x in (1.0523u"sg", 23.14u"L", 0.25u"L", 4.5u"kg", 0.3u"kg", 5.23u"percent", 34.6u"IBU",
-              8.43u"SRM", 67u"°C", 60.0u"minute", 14.0u"d", 2.4u"vols", 150.0u"mg/L", 1.0u"L/kg",
+              8.43u"SRM", 67u"°C", 60.0u"minute", 14.0u"d", 2.4u"volsCO2", 150.0u"mg/L", 1.0u"L/kg",
               4.0u"L/hr", 0.1u"hr^-1", 1.5u"L/minute", 12.0u"°P", Remaining(10u"minute"), At(70u"minute"))
         y = parse_value(format(x))
         x isa Unitful.Quantity ? (@test y ≈ x rtol = 0.02) : (@test y == x)   # (as rounded)
@@ -55,7 +55,7 @@
     @test parse_value("12 P") == 12u"°P" && parse_value("12 plato") == 12u"°P"
     @test parse_value("1.050 SG") == 1.05u"sg" && parse_value("15 brix") == 15u"Brix"
     @test parse_value("8 srm") == 8u"SRM" && parse_value("20 ebc") == 20u"EBC" && parse_value("60 lovibond") == 60u"°L"
-    @test parse_value("30 ibu") == 30u"IBU" && parse_value("2.4 vol") == 2.4u"vols"
+    @test parse_value("30 ibu") == 30u"IBU" && parse_value("2.4 vol") == parse_value("2.4 vols") == 2.4u"volsCO2"
     @test parse_value("10 lbs") == 10u"lb" && parse_value("150 ppm") == 150u"mg/L"
     @test parse_value("72", 75.0u"°C") == 72u"°C"
 
