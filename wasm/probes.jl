@@ -25,6 +25,10 @@ function digest(t::String)
     return d
 end
 
+# a gravity of a summary in sg, `NaN` where it does not apply: the value is narrowed to its
+# concrete type first (`ustrip` on a `Union{Missing, ...}` fails in the WebAssembly build)
+sg_of(x::Union{Missing, typeof(1.0u"sg")}) = x isa typeof(1.0u"sg") ? Float64(ustrip(x)) : NaN
+
 # a gravity as `format` shows it (its digest)
 u_format(sg::Float64) = digest(format(sg * u"sg"))
 
@@ -35,13 +39,13 @@ u_parse(text::String) = ustrip(u"L", parse_value(text; unit = u"L"))
 u_prefs(kg::Float64) = digest(format(UnitPreferences(; fermentable = u"lb"), kg * u"kg"; role = :fermentable))
 
 # a session opened from its file: the original gravity of the chilled wort, from its summary
-u_open(json::String) = ustrip(u"sg", node_summary(session_of(json), :chilled).original_gravity)
+u_open(json::String) = sg_of(node_summary(session_of(json), :chilled).original_gravity)
 
 # the same after an edit: the pale malt set to `kg`, with the command of the session
 function u_apply(json::String)
     s = session_of(json)
     apply!(s, SetAmount(:pale, 5.0u"kg"))
-    return ustrip(u"sg", node_summary(s, :chilled).original_gravity)
+    return sg_of(node_summary(s, :chilled).original_gravity)
 end
 
 # the same after the edit and its undo: back to the gravity before it
@@ -49,7 +53,7 @@ function u_undo(json::String)
     s = session_of(json)
     apply!(s, SetAmount(:pale, 5.0u"kg"))
     undo!(s)
-    return ustrip(u"sg", node_summary(s, :chilled).original_gravity)
+    return sg_of(node_summary(s, :chilled).original_gravity)
 end
 
 # the results table of a session (the digest of its cells)
@@ -88,11 +92,11 @@ end
 # (not compiling yet: reported, without failing the run); `js` is the entry compiled for a
 # probe with a String
 const PROBES = [
-    (name = "u_format", f = u_format, types = (Float64,), args = (1.0523,), js = nothing, gap = true),
+    (name = "u_format", f = u_format, types = (Float64,), args = (1.0523,), js = nothing, gap = false),
     (name = "u_parse", f = u_parse, types = (String,), args = ("2500 mL",), js = u_parse_js, gap = true),
     (name = "u_prefs", f = u_prefs, types = (Float64,), args = (4.5,), js = nothing, gap = true),
-    (name = "u_open", f = u_open, types = (String,), args = (SINGLE_BATCH,), js = u_open_js, gap = true),
-    (name = "u_apply", f = u_apply, types = (String,), args = (SINGLE_BATCH,), js = u_apply_js, gap = true),
+    (name = "u_open", f = u_open, types = (String,), args = (SINGLE_BATCH,), js = u_open_js, gap = false),
+    (name = "u_apply", f = u_apply, types = (String,), args = (SINGLE_BATCH,), js = u_apply_js, gap = false),
     (name = "u_undo", f = u_undo, types = (String,), args = (SINGLE_BATCH,), js = u_undo_js, gap = true),
     (name = "u_table", f = u_table, types = (String,), args = (SINGLE_BATCH,), js = u_table_js, gap = true),
     (name = "u_style", f = u_style, types = (String,), args = (SINGLE_BATCH,), js = u_style_js, gap = true),

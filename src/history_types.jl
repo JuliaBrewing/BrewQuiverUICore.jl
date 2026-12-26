@@ -1,10 +1,17 @@
 # The types of the history of a session (see history.jl).
 
-# a command applied to a session, with what reverts it and the nodes it affected
+# a command applied to a session, with what reverts it and the nodes it affected; and, taken
+# when it was applied (its type then concrete), its description, its merge key as text,
+# whether it only changes the layout, and in the WebAssembly build the quiver after it (for
+# redo; `nothing` natively, where the command is applied again)
 struct Applied
     command::EditCommand
     record::RevertRecord
     affected::Union{AllNodes, Vector{Symbol}}
+    description::String
+    key::Union{Nothing, String}
+    layout::Bool
+    after::Union{Nothing, QuiverType}
 end
 
 """

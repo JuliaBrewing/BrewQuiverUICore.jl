@@ -22,9 +22,6 @@ back to `brew`.
 
 See also [`open_session`](@ref), [`import_recipe`](@ref), [`save!`](@ref).
 """
-# the type of the quivers (BrewQuiver's `Quiver` with its graph)
-const QuiverType = typeof(Quiver())
-
 mutable struct Session{H <: History}
     quiver::QuiverType
     path::Union{Nothing, String}
@@ -157,6 +154,24 @@ function _try_brew(s::Session, prev, from)
         e isa InterruptException && rethrow()
         return _failure(e)
     end
+end
+
+# a copy of the quiver `q`, built again through BrewQuiver (its nodes in their order of
+# construction, its arrows through the closed set of their types, its equipment), without
+# `deepcopy`, which the WebAssembly build can't compile
+function _copy_quiver(q::QuiverType)::QuiverType
+    c = Quiver()
+    for n in sort(nodes(q); by = n -> q.rank[n])
+        add!(c, n, q[n].initial; vessel = vessel(q, n))
+        merge!(nodeview(c, n), nodeview(q, n))
+    end
+    for (src, dst, a) in arrows(q)
+        BrewQuiver._on_arrow(x -> connect!(c, src => dst, x), a)
+    end
+    for (v, e) in q.equipment
+        equip!(c, v, e)
+    end
+    return c
 end
 
 # whether contents are the same, within rounding (the WebAssembly build compares them by
@@ -333,4 +348,12 @@ function _check_refs(s, refs)
 end
 
 # drop the refs to items no longer in the quiver (after an edit)
-_prune_selection!(s::Session) = (filter!(r -> isvalid_ref(s.quiver, r), s.selection); s)
+function _prune_selection!(s::Session)
+    keep = ItemRef[]
+    for r in s.selection      # (each kind of reference on its own, for the WebAssembly build)
+        valid = r isa NodeRef ? isvalid_ref(s.quiver, r) : r isa ArrowRef ? isvalid_ref(s.quiver, r) : false
+        valid && push!(keep, r)
+    end
+    s.selection = keep
+    return s
+end

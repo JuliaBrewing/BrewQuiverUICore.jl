@@ -56,7 +56,7 @@ end
     current = result(s)
     q[:strike_water] = water(2u"L"; temperature = 75u"°C")
     e = BrewQuiverUICore._rebrew!(s, [:strike_water])
-    @test e isa Exception
+    @test e isa String && occursin("not enough liquid", e)        # (the message of the error)
     @test result(s) === current && isbrewed(s)
     q[:strike_water] = water(16u"L"; temperature = 75u"°C")
     @test BrewQuiverUICore._rebrew!(s, [:strike_water]) === nothing

@@ -65,4 +65,30 @@ WasmTarget.@wasm_overlay function UI._same(a::BrewQuiver.Contents, b::BrewQuiver
     return true
 end
 
+
+# the history keeps copies of the quiver (its commands can't be dispatched on later): before
+# each step, to undo it, and after it, to redo it
+WasmTarget.@wasm_overlay UI._record_before(s::UI.Session, cmd::UI.EditCommand) =
+    UI.QuiverCopy(UI._copy_quiver(s.quiver))
+WasmTarget.@wasm_overlay UI._with_after(step::UI.Applied, s::UI.Session) =
+    UI.Applied(step.command, step.record, step.affected, step.description, step.key, step.layout,
+               UI._copy_quiver(s.quiver))
+
+WasmTarget.@wasm_overlay function UI._revert_steps!(s::UI.Session, steps::Vector{UI.Applied})
+    isempty(steps) && return s
+    rec = first(steps).record::UI.QuiverCopy
+    s.quiver = UI._copy_quiver(rec.quiver)
+    UI._all_layout(steps) ? empty!(s.changed) : UI._restore_brew!(s, UI.AllNodes())
+    return s
+end
+
+WasmTarget.@wasm_overlay function UI._redo_steps!(s::UI.Session, steps::Vector{UI.Applied})
+    s.quiver = UI._copy_quiver(last(steps).after::UI.QuiverType)
+    return steps
+end
+
+
+# no clock in this build: edits are not merged (the time is never within the window)
+WasmTarget.@wasm_overlay UI._now(h::UI.History) = NaN
+
 end

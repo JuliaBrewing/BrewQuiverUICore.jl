@@ -35,5 +35,9 @@ table) is compared through a digest of its characters.
 | `u_layout(json)` | the `layout` of the quiver |
 | `u_timeline(json)` | the length of the brew day, from `vessel_bookings` |
 
+A value of the view data that may be `missing` (`Union{Missing, Q}`) is narrowed to its
+concrete type before it is used (`x isa Q ? ustrip(x) : NaN`): `ustrip` on the union fails in
+the WebAssembly build.
+
 The file input and output of the package (opening and saving files, the units file) stays
 native: the web host gives the text of a file instead.

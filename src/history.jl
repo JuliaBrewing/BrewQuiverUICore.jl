@@ -32,6 +32,10 @@ mergekey(c::Equip) = (:equipment, c.vessel)
 mergekey(c::SetEquipmentField) = (:equipment, c.vessel, c.field)
 mergekey(c::SetVessel) = (:vessel, c.label)
 
+# the time of the clock of a history (the WebAssembly build has no clock: it does not merge
+# edits)
+_now(h::History) = h.clock()
+
 # record an edit in the history of `s`
 function _record!(s::Session, step::Applied, before::Vector{ItemRef})
     h = s.history
@@ -39,19 +43,19 @@ function _record!(s::Session, step::Applied, before::Vector{ItemRef})
         push!(h.transaction.steps, step)
         return s
     end
-    k, now = mergekey(step.command), h.clock()
-    key = k === nothing ? nothing : repr(k)       # (keys are only compared)
+    key, now = step.key, _now(h)
     top = isempty(h.undo) ? nothing : last(h.undo)
     if key !== nothing && top !== nothing && !h.barrier && top.mergekey == key &&
        now - top.time ≤ h.merge_window
         first_step = only(top.steps)
-        top.steps = [Applied(step.command, first_step.record, _union(first_step.affected, step.affected))]
-        top.description = describe(step.command)
+        top.steps = [Applied(step.command, first_step.record, _union(first_step.affected, step.affected),
+                             step.description, step.key, step.layout, step.after)]
+        top.description = step.description
         top.selection_after = copy(s.selection)
         top.time = now
         top.id = _new_id!(h)          # (a new state)
     else
-        _push!(h, HistoryEntry(_new_id!(h), describe(step.command), [step], before,
+        _push!(h, HistoryEntry(_new_id!(h), step.description, [step], before,
                                copy(s.selection), key, now))
     end
     h.barrier = false
@@ -127,14 +131,9 @@ function redo!(s::Session)
     _no_transaction(s, "Redo")
     isempty(h.redo) && return nothing
     e = pop!(h.redo)
-    done = Applied[]
-    try
-        for step in e.steps
-            push!(done, first(_do!(s, step.command)))
-        end
+    done = try
+        _redo_steps!(s, e.steps)
     catch
-        # (cannot happen for a history kept by the session; leave it as it was)
-        _revert_steps!(s, done)
         push!(h.redo, e)
         rethrow()
     end
@@ -145,6 +144,21 @@ function redo!(s::Session)
     push!(h.undo, e)
     h.barrier = true
     return e.description
+end
+
+# apply the steps again (the WebAssembly build restores the quiver after them instead)
+function _redo_steps!(s::Session, steps::Vector{Applied})
+    done = Applied[]
+    try
+        for step in steps
+            push!(done, first(_do!(s, step.command)))
+        end
+    catch
+        # (cannot happen for a history kept by the session; leave it as it was)
+        _revert_steps!(s, done)
+        rethrow()
+    end
+    return done
 end
 
 _no_transaction(s, what) = s.history.transaction === nothing ||
@@ -162,7 +176,7 @@ function _revert_steps!(s::Session, steps::Vector{Applied})
 end
 _record_affected(r::Inverse, q) = affected(r.command, q)
 _record_affected(::Snapshot, q) = AllNodes()
-_all_layout(steps) = all(st -> brew_effect(st.command) isa LayoutOnly, steps)
+_all_layout(steps) = all(st -> st.layout, steps)
 
 function _update_brew_lenient!(s::Session, steps::Vector{Applied})
     _all_layout(steps) && return (empty!(s.changed); s)

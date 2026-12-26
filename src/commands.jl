@@ -120,6 +120,12 @@ struct Snapshot <: RevertRecord
     Snapshot(q::Quiver) = new(deepcopy(q))
 end
 
+# a copy of the quiver before a command, made without `deepcopy` (which the WebAssembly
+# build, whose history keeps these, can't compile); see `_copy_quiver`
+struct QuiverCopy <: RevertRecord
+    quiver::QuiverType
+end
+
 """
     revert_record(cmd::EditCommand, q::Quiver)
 
@@ -136,7 +142,8 @@ perform!(s, cmd::EditCommand) = perform!(s.quiver, cmd)
 
 function _fmt(x::Unitful.Quantity)
     v = round(ustrip(x); sigdigits = 4)
-    return string(isinteger(v) ? Int(v) : v, " ", unit(x))
+    # (the symbol of the unit, not its `show`, which reads the environment)
+    return string(isinteger(v) ? Int(v) : v) * (unit(x) == u"percent" ? "" : " ") * unit_symbol(unit(x))
 end
 _fmt(x::Real) = (v = round(x; sigdigits = 4); string(isinteger(v) ? Int(v) : v))
 _fmt(x::Bool) = string(x)
@@ -249,12 +256,18 @@ affected(c::SetAmount, q::Quiver) = [c.label]
 revert_record(c::SetAmount, q::Quiver) = Inverse(SetInitial(c.label, q[c.label].initial))
 perform!(q::Quiver, c::SetAmount) = (q[c.label] = _with_amount(c, q[c.label].initial); nothing)
 
+# a lot of the addition `p` with the amount of `c` (its timing through the closed set of
+# timings); `nothing` for another solid
+_with_addition_amount(c::SetAmount, p::Addition)::Union{Nothing, Contents} =
+    BrewQuiver._on_timing(t -> _lot(Addition(p.ingredient, _portion_amount(c, c.amount); timing = t)), p.timing)
+_with_addition_amount(c::SetAmount, p)::Union{Nothing, Contents} = nothing
+
 function _with_amount(c::SetAmount, x::Contents)
     c.amount isa Bool && _refuse(c, "an amount is a mass, a volume or a count, e.g. 4.5 kg, 16 L, 2")
     _negative(c.amount) && _refuse(c, "an amount cannot be negative")
-    if iszero(x.liquid) && length(x.solids) == 1 && only(x.solids) isa Addition
-        p = only(x.solids)
-        return _lot(Addition(p.ingredient, _portion_amount(c, c.amount); timing = p.timing))
+    if iszero(x.liquid) && length(x.solids) == 1
+        lot = BrewQuiver._on_solid(p -> _with_addition_amount(c, p), only(x.solids))
+        lot === nothing || return lot
     elseif isempty(x.solids) && !iszero(x.liquid)
         old = _liquor_amount(c, x, c.amount)
         iszero(old) && _refuse(c, "there is nothing to scale in :$(c.label): set its contents instead")

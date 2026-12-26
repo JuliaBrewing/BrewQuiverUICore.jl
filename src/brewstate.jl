@@ -1,5 +1,8 @@
 # The state of the brew of a session, and the warnings collected while brewing.
 
+# the type of the quivers (BrewQuiver's `Quiver` with its graph)
+const QuiverType = typeof(Quiver())
+
 """
     AbstractBrewStatus
 
