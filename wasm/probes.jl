@@ -83,8 +83,47 @@ end
 # the length of the brew day, in hours, from the bookings of the vessels
 u_timeline(json::String) = ustrip(u"hr", vessel_bookings(session_of(json)).makespan)
 
+# the inspector: the detail of the kettle and of a lot, the fields of the boil, edits of what
+# a user types in them (a time, an amount), and a gravity through the models in use (the
+# digest of their texts)
+function u_inspect(json::String)
+    s = session_of(json)
+    edit_arrow_field!(s, :kettle, :wort, 1, :time, "75")
+    edit_amount!(s, :pale, "5 kg")
+    d = 0.0
+    k = node_detail(s, :kettle)
+    for r in k.contents.solids
+        d += digest(r.text) + digest(r.timing)
+    end
+    for r in k.contents.liquid
+        d += digest(r.text)
+    end
+    p = node_detail(s, :pale)
+    d += digest(p.amount) + digest(p.ingredient)
+    for f in arrow_fields(s, :kettle, :wort)
+        d += digest(f.text) + (f.editable ? 1.0 : 0.0)
+    end
+    for a in k.incoming
+        d += digest(a.kind)
+    end
+    plato = uconvert(u"°P", 1.050u"sg", models_in_use(s).gravity)
+    return d + Float64(ustrip(plato))
+end
+
+# the positions of the nodes, once stored (in the nodeviews): the sum of their coordinates
+function u_positions(json::String)
+    s = session_of(json)
+    layout!(s)
+    d = 0.0
+    for v in values(positions(s))
+        d += v[1] + 10v[2]
+    end
+    return d
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
-for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline)
+for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
+          :u_positions)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -102,4 +141,6 @@ const PROBES = [
     (name = "u_style", f = u_style, types = (String,), args = (SINGLE_BATCH,), js = u_style_js, gap = false),
     (name = "u_layout", f = u_layout, types = (String,), args = (SINGLE_BATCH,), js = u_layout_js, gap = false),
     (name = "u_timeline", f = u_timeline, types = (String,), args = (SINGLE_BATCH,), js = u_timeline_js, gap = false),
+    (name = "u_inspect", f = u_inspect, types = (String,), args = (SINGLE_BATCH,), js = u_inspect_js, gap = true),
+    (name = "u_positions", f = u_positions, types = (String,), args = (SINGLE_BATCH,), js = u_positions_js, gap = true),
 ]

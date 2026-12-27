@@ -32,7 +32,11 @@ using PrecompileTools: @setup_workload, @compile_workload
             # the view data
             node_summaries(s); arrow_summaries(s); results_table(s); history(s)
             d = node_detail(s, :kettle)
-            solid_rows(d.contents); liquor_rows(d.contents); mineral_rows(d.contents)
+            c = result(s)[:kettle]
+            solid_rows(c); liquor_rows(c); mineral_rows(c)
+            arrow_fields(s, :kettle, :wort)
+            edit_arrow_field!(s, :kettle, :wort, 1, :time, "60 min")
+            edit_amount!(s, :pale, "4.5 kg")
             fields(q[:kettle => :wort, 1]); fields(q[:bottling => :bottles, 1])
             timeline_rows(s); vessel_bookings(s); positions(s)
             format(s, 4.5u"kg"; role = :fermentable); format(1.050u"sg")

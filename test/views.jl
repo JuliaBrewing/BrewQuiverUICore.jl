@@ -155,14 +155,16 @@
 
     @testset "Details" begin
         d = node_detail(s, :kettle)
-        @test d.summary.label == :kettle
-        @test iszero(d.initial)
-        @test d.contents ≈ res[:kettle]
+        @test d isa NodeDetail && d.summary.label == :kettle
+        @test d.initial.text == "nothing" && isempty(d.initial.solids)
+        @test d.contents isa ContentsDetail && d.contents.text == "new contents"
+        @test length(d.contents.solids) == length(res[:kettle].solids)
+        @test d.amount == "" && d.ingredient == ""
         @test [(a.source, a.index) for a in d.incoming if a.source == :cascade] == [(:cascade, 1), (:cascade, 2)]
         @test only(d.outgoing).kind == "Boil"
         @test d.incoming isa Vector{ArrowSummary} && node_detail(s, :pale).incoming isa Vector{ArrowSummary}
         @test arrow_summaries(s) isa Vector{ArrowSummary}
-        rows = solid_rows(d.contents)
+        rows = solid_rows(res[:kettle])
         hops = [r for r in rows if r.name == "Cascade"]
         @test Set(r.timing for r in hops) == Set([Remaining(60u"minute"), Remaining(10u"minute")])
         @test any(r -> r.kind == "Residue", solid_rows(res[:grain_bed]))
@@ -174,8 +176,83 @@
         @test [r.ion for r in mineral_rows(res[:wort])][1] == "calcium"
         @test isempty(mineral_rows(res[:pale]))
         g = node_detail(s, :grain_bed)
-        @test leftover(res, :grain_bed) ≈ g.leftover
+        @test g.leftover == contents_detail(s, leftover(res, :grain_bed))
+        @test any(r -> r.kind == "Residue" && r.unit == "kg", g.leftover.solids)
         @test node_detail(Session(overdrawn()), :w).contents === nothing
+        @test node_detail(Session(overdrawn()), :w).leftover === nothing
+        # the rows of contents, in the units of the session
+        c = contents_detail(s, res[:kettle])
+        hops = [r for r in c.solids if r.name == "Cascade"]
+        @test all(r -> r.kind == "Addition" && r.unit == "kg", hops)
+        @test Set(r.timing for r in hops) == Set(["60 min remaining", "10 min remaining"])
+        @test [r.name for r in c.liquid] == ["water", "extract", "alcohol", "iso-alpha acids", "CO₂", "temperature"]
+        @test all(r -> r.kind == "liquid", c.liquid) && c.liquid[end].unit == "°C"
+        @test [r.name for r in c.minerals][1] == "calcium" && all(r -> r.unit == "mg/L", c.minerals)
+        @test isempty(contents_detail(s, res[:pale]).minerals)
+        @test c == contents_detail(s, res[:kettle])
+        # a lot: its amount and ingredient
+        p = node_detail(s, :pale)
+        @test p.ingredient == "Pale ale malt" && p.amount == contents_text(s, quiver(s)[:pale].initial)
+        @test only(p.initial.solids).text == format(s, 4.5u"kg"; role = :fermentable)
+        w = node_detail(s, :strike_water)
+        @test w.ingredient == "" && endswith(w.amount, "L")
+    end
+
+    @testset "Arrow fields and edits" begin
+        t = Session(template("single batch"))
+        fs = arrow_fields(t, :kettle, :wort)
+        @test fs isa Vector{ArrowField}
+        @test [f.name for f in fs] == [:time, :evaporation, :stand, :stand_temperature]
+        @test fs[1].text == "60 min" && fs[1].value == 60 && fs[1].unit == "min" && fs[1].given && fs[1].editable
+        @test fs[2].optional && !fs[1].optional
+        @test arrow_fields(t, ArrowRef(:kettle, :wort, 1)) == fs
+        @test [p.name for p in arrow_summary(t, :kettle, :wort).parameters] == [f.name for f in fs if f.given]
+        conv = only(f for f in arrow_fields(t, :mash, :rested) if f.name == :conversion)
+        @test conv.text == "95.0%" && conv.value == 0.95 && conv.unit == ""
+        hop = arrow_fields(t, :cascade, :kettle)
+        @test hop[2].name == :timing && hop[2].text == "60 min remaining" && isnan(hop[2].value)
+        sugar = arrow_fields(t, :bottling, :bottles)[1]
+        @test sugar.text == "Corn sugar" && !sugar.editable
+        @test_throws ArgumentError arrow_fields(t, :kettle, :mash)
+        # edits of what a user types
+        edit_arrow_field!(t, :kettle, :wort, 1, :time, "75")
+        @test quiver(t)[:kettle => :wort, 1].time == 75u"minute" && arrow_fields(t, :kettle, :wort)[1].text == "75 min"
+        edit_arrow_field!(t, :kettle, :wort, 1, :evaporation, "")
+        @test quiver(t)[:kettle => :wort, 1].evaporation === nothing && !arrow_fields(t, :kettle, :wort)[2].given
+        edit_arrow_field!(t, ArrowRef(:mash, :rested, 1), :conversion, "90%")
+        @test quiver(t)[:mash => :rested, 1].conversion ≈ 0.9
+        edit_arrow_field!(t, :mash, :rested, 1, :conversion, "0.85")
+        @test quiver(t)[:mash => :rested, 1].conversion ≈ 0.85
+        edit_arrow_field!(t, :cascade, :kettle, 1, :timing, "10 min remaining")
+        @test quiver(t)[:cascade => :kettle, 1].timing == Remaining(10u"minute")
+        edit_arrow_field!(t, :cascade, :kettle, 1, :timing, "at 30 min")
+        @test quiver(t)[:cascade => :kettle, 1].timing == At(30u"minute")
+        edit_arrow_field!(t, :cascade, :kettle, 1, :amount, "10 g")
+        @test quiver(t)[:cascade => :kettle, 1].amount ≈ 0.01u"kg"
+        edit_arrow_field!(t, :cascade, :kettle, 1, :amount, "15")        # (in g, as shown)
+        @test quiver(t)[:cascade => :kettle, 1].amount ≈ 0.015u"kg"
+        edit_arrow_field!(t, :cascade, :kettle, 1, :amount, "50%")
+        @test quiver(t)[:cascade => :kettle, 1].amount ≈ 0.5
+        edit_arrow_field!(t, :wort, :chilled, 1, :temperature, "68 F")
+        @test quiver(t)[:wort => :chilled, 1].temperature ≈ 20u"°C"
+        @test canundo(t) && undo_description(t) == "Set the temperature of :wort => :chilled to 20 °C"
+        @test_throws CommandError edit_arrow_field!(t, :mash, :rested, 1, :conversion, "150%")
+        @test_throws ArgumentError edit_arrow_field!(t, :mash, :rested, 1, :time, "")
+        @test_throws ArgumentError edit_arrow_field!(t, :mash, :rested, 1, :time, "5 kg")
+        @test_throws ArgumentError edit_arrow_field!(t, :bottling, :bottles, 1, :sugar, "glucose")
+        @test_throws ArgumentError edit_arrow_field!(t, :mash, :rested, 1, :nope, "1")
+        @test_throws ArgumentError edit_arrow_field!(t, :cascade, :kettle, 1, :timing, "soon")
+        @test_throws ArgumentError edit_arrow_field!(t, :cascade, :kettle, 1, :amount, "3 min")
+        # the amount of a lot
+        edit_amount!(t, :pale, "5 kg")
+        @test only(quiver(t)[:pale].initial.solids).amount ≈ 5u"kg"
+        edit_amount!(t, :yeast, "2")
+        @test only(quiver(t)[:yeast].initial.solids).amount == 2 && node_detail(t, :yeast).amount == "2 × US-05"
+        edit_amount!(t, :strike_water, "17")
+        @test volume(quiver(t)[:strike_water].initial) ≈ 17u"L"
+        @test_throws ArgumentError edit_amount!(t, :mash, "2 kg")
+        @test_throws ArgumentError edit_amount!(t, :pale, "")
+        @test_throws ArgumentError edit_amount!(t, :yeast, "2 kg")
     end
 
     @testset "Timeline" begin

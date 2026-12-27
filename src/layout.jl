@@ -328,15 +328,27 @@ function positions(s::Session)
     auto = nothing
     out = Dict{Symbol, Vector{Float64}}()
     for n in nodes(q)
-        p = get(nodeview(q, n), "position", nothing)
+        p = _position(get(nodeview(q, n), "position", nothing))
         if p === nothing
             auto === nothing && (auto = layout(q))
             out[n] = auto[n]
         else
-            out[n] = Float64[p...]
+            out[n] = p
         end
     end
     return out
+end
+
+# a position stored in a nodeview (a vector of two numbers, as read from a file), or
+# `nothing`; read without calls on its elements of an abstract type (for the WebAssembly
+# build)
+@inline function _position(p)::Union{Nothing, Vector{Float64}}
+    p isa Vector{Float64} && length(p) == 2 && return copy(p)
+    p isa AbstractVector && length(p) == 2 || return nothing
+    x, y = p[1], p[2]
+    a = x isa Float64 ? x : x isa Int ? Float64(x) : x isa Real ? Float64(x) : NaN
+    b = y isa Float64 ? y : y isa Int ? Float64(y) : y isa Real ? Float64(y) : NaN
+    return Float64[a, b]
 end
 
 """
@@ -350,7 +362,7 @@ function layout!(s::Session; description::AbstractString = "Arrange the nodes", 
     pos = layout(s.quiver; kwargs...)
     transaction(s, description) do
         for n in nodes(s.quiver)
-            get(nodeview(s.quiver, n), "position", nothing) == pos[n] && continue
+            _position(get(nodeview(s.quiver, n), "position", nothing)) == pos[n] && continue
             apply!(s, MoveNode(n, pos[n]))
         end
     end

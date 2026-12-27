@@ -36,6 +36,7 @@ include("styles.jl")
 include("models.jl")
 include("inventory.jl")
 include("units.jl")
+include("inspect.jl")
 
 # brew state
 export AbstractBrewStatus, Brewed, BrewFailed, isbrewed, BrewWarning
@@ -65,7 +66,8 @@ export History, undo!, redo!, canundo, canredo, undo_description, redo_descripti
 export format, display_digits, display_unit, parse_value, input_unit
 export NodeSummary, node_summary, node_summaries, RESULT_COLUMNS, node_color, vessel_groups,
     results_table, ArrowSummary, ArrowParameter, arrow_summary, arrow_summaries, FieldSpec, fields,
-    solid_rows, liquor_rows, mineral_rows, node_detail, timeline_rows, vessel_bookings,
+    solid_rows, liquor_rows, mineral_rows, node_detail, NodeDetail, ContentsDetail, ContentRow,
+    contents_detail, ArrowField, arrow_fields, edit_arrow_field!, edit_amount!, timeline_rows, vessel_bookings,
     solution_rows
 
 # layout

@@ -432,44 +432,59 @@ revert_record(c::SetArrowField, q::Quiver) =
 perform!(q::Quiver, c::SetArrowField) =
     (q[c.source => c.destination, c.index] = _with_field(c, q[c.source => c.destination, c.index]); nothing)
 
-# the arrow `a` with the field of `c` set
-_with_field(c::SetArrowField, a::AbstractArrow) = _rebuild(c, a, c.field, c.value)
+# the arrow `a` with the field of `c` set (through the closed set of arrows, for the
+# WebAssembly build)
+_with_field(c::SetArrowField, a::AbstractArrow) = BrewQuiver._on_arrow(x -> _rebuild(c, x, c.field, c.value), a)
 
-# `x` with its `field` set to `value`, rebuilt with the constructor of all its fields
-function _rebuild(c, x, field::Symbol, value)
-    T = typeof(x)
-    field in fieldnames(T) ||
-        _refuse(c, "a $(nameof(T)) has no $field; its fields are " * join(fieldnames(T), ", "))
-    v = _fit_field(c, field, fieldtype(T, field), value)
-    vals = [f == field ? v : getfield(x, f) for f in fieldnames(T)]
-    return Base.typename(T).wrapper(vals...)
+# what a field of the type `T` takes, for the messages
+_expected(T) = join(unique([U === Nothing ? "nothing" : U === Float64 ? "a fraction" :
+                            U <: Unitful.Quantity ? "a quantity in $(unit(U))" : string(U)
+                            for U in Base.uniontypes(T)]), " or ")
+
+# `x` with its `field` set to `value`, rebuilt with the constructor of all its fields (each
+# read by its name, so that each has its own type)
+@generated function _rebuild(c, x::T, field::Symbol, value) where {T}
+    names = fieldnames(T)
+    W = Base.typename(T).wrapper
+    body = Expr(:block)
+    for f in names
+        args = [g == f ? :(_fit_field(c, $(QuoteNode(f)), $(fieldtype(T, f)), value)) : :(getfield(x, $(QuoteNode(g))))
+                for g in names]
+        push!(body.args, :(field === $(QuoteNode(f)) && return $W($(args...))))
+    end
+    push!(body.args, :(_no_such_field(c, $(String(nameof(T))), field, $(join(names, ", ")))))
+    return body
 end
+_no_such_field(c, kind::String, field::Symbol, names::String) =
+    _refuse(c, "a " * kind * " has no " * String(field) * "; its fields are " * names)
 
-# `v` as a value of the field type `T`
-function _fit_field(c, field, T, v)
-    v === nothing && Nothing <: T && return nothing
-    if v isa Unitful.Quantity
-        for U in Base.uniontypes(T)
-            if U <: Unitful.Quantity && isconcretetype(U) && dimension(U) == dimension(v)
-                x = convert(U, uconvert(unit(U), v))
-                _nonnegative(dimension(x)) && _negative(x) && _refuse(c, "it cannot be negative")
-                return x
+# `v` as a value of the field type `T` (by the types, when the method is compiled)
+@generated function _fit_field(c, field::Symbol, ::Type{T}, v::V) where {T, V}
+    us = Base.uniontypes(T)
+    refuse = :(_refuse(c, "the " * _field_name(field) * " takes " * $(_expected(T)) * ", not " * _fmt(v)))
+    if V === Nothing
+        Nothing in us && return :(nothing)
+    elseif V <: Unitful.Quantity
+        for U in us
+            if U <: Unitful.Quantity && isconcretetype(U) && dimension(U) == dimension(V)
+                return quote
+                    x = convert($U, uconvert($(unit(U)), v))
+                    _nonnegative(dimension(x)) && _negative(x) && _refuse(c, "it cannot be negative")
+                    x
+                end
             end
         end
-        dimension(v) == NoDims && Float64 <: T && return _fraction(c, float(uconvert(NoUnits, v)))
-    elseif v isa Real && !(v isa Bool) && Float64 <: T
-        return _fraction(c, float(v))
-    elseif v isa T
-        return v
+        dimension(V) == NoDims && Float64 <: T && return :(_fraction(c, float(uconvert(NoUnits, v))))
+    elseif V <: Real && !(V <: Bool) && Float64 <: T
+        return :(_fraction(c, float(v)))
+    elseif V <: T
+        return :(v)
     end
-    _refuse(c, "the $(_field_name(field)) takes $(_expected(T)), not $(_fmt(v))")
+    return refuse
 end
 _fraction(c, x) = 0 ≤ x ≤ 1 ? x : _refuse(c, "a fraction is between 0 and 1 (0 to 100%)")
 # all but temperatures cannot be negative
 _nonnegative(d) = d != dimension(u"K")
-_expected(T) = join(unique([U === Nothing ? "nothing" : U === Float64 ? "a fraction" :
-                            U <: Unitful.Quantity ? "a quantity in $(unit(U))" : string(U)
-                            for U in Base.uniontypes(T)]), " or ")
 
 """
     Connect(source, destination, arrow = Transfer())

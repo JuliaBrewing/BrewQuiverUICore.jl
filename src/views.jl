@@ -267,22 +267,6 @@ struct ArrowSummary
     selected::Bool
 end
 
-# the parameters given in an arrow
-function _parameters(s::Session, a::AbstractArrow, src::Symbol)
-    out = ArrowParameter[]
-    for f in fields(a)
-        v = f.value
-        v === nothing && continue
-        text = f.fraction && v isa Real ? format(100v * u"percent") :
-               format(s, v; role = v isa Unitful.Mass ? something(amount_role(s.quiver[src].initial), :mass) :
-                                   unit_role(v))
-        value, u = v isa Unitful.Quantity ? (Float64(ustrip(v)), unit_symbol(unit(v))) :
-                   v isa Real ? (Float64(v), "") : (NaN, "")
-        push!(out, ArrowParameter(f.name, f.label, text, value, u))
-    end
-    return out
-end
-
 """
     arrow_summary(s::Session, source, destination, index = 1) -> ArrowSummary
     arrow_summary(s::Session, ref::ArrowRef)
@@ -291,16 +275,18 @@ end
 The [`ArrowSummary`](@ref) of an arrow, or of all, by source in topological order.
 """
 function arrow_summary(s::Session, src::Symbol, dst::Symbol, i::Integer = 1)
-    r = ArrowRef(src, dst, i)
-    isvalid_ref(s.quiver, r) || throw(ArgumentError("$r is not in the quiver"))
-    a = s.quiver[src => dst, i]
-    params = _parameters(s, a, src)
+    r = ArrowRef(src, dst, Int(i))
+    _check_arrow_ref(s, src, dst, i)
+    # (through the closed set of arrows, for the WebAssembly build)
+    fs, kind, dur = BrewQuiver._on_arrow(a -> (_arrow_fields(s, src, a), _arrow_name(a), _in(_MIN, duration(a))),
+                                         s.quiver[src => dst, i])
+    params = _parameters(fs)
     moved = released = missing
     if isbrewed(s)
         ar = _res(s)[src => dst][i]
         moved, released = ar.moved, ar.released
     end
-    return ArrowSummary(src, dst, i, _arrow_name(a), params, _in(_MIN, duration(a)),
+    return ArrowSummary(src, dst, i, kind, params, dur,
                         moved === missing ? missing : _in(_L, volume(moved; eq = _models(s).gravity)),
                         moved === missing ? missing : _in(_KG, total_mass(moved)),
                         released === missing ? missing : _in(_KG, released.water),
@@ -394,28 +380,6 @@ function mineral_rows(c::Contents)
     return [(ion = "calcium", concentration = p.calcium), (ion = "magnesium", concentration = p.magnesium),
             (ion = "sodium", concentration = p.sodium), (ion = "chloride", concentration = p.chloride),
             (ion = "sulfate", concentration = p.sulfate), (ion = "bicarbonate", concentration = p.bicarbonate)]
-end
-
-"""
-    node_detail(s::Session, label)
-
-Everything a frontend shows when inspecting a node, as a NamedTuple: its `summary`
-([`NodeSummary`](@ref)), its `initial` contents, its `contents` and `leftover` in the brew
-(`nothing` if not brewed), and its `incoming` and `outgoing` arrows
-([`ArrowSummary`](@ref)s). Contents are shown with [`solid_rows`](@ref),
-[`liquor_rows`](@ref) and [`mineral_rows`](@ref).
-"""
-function node_detail(s::Session, label::Symbol)
-    q = s.quiver
-    sm = node_summary(s, label)
-    brewed = isbrewed(s)
-    return (summary = sm, initial = q[label].initial,
-            contents = brewed ? _res(s)[label] : nothing,
-            leftover = brewed ? leftover(_res(s), label) : nothing,
-            incoming = ArrowSummary[arrow_summary(s, p, label, i) for p in predecessors(q, label)
-                                                     for i in eachindex(q[p => label])],
-            outgoing = ArrowSummary[arrow_summary(s, label, d, i) for d in successors(q, label)
-                                                     for i in eachindex(q[label => d])])
 end
 
 # ---------------------------------------------------------------------------------------
