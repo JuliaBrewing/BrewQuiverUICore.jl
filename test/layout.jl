@@ -71,11 +71,13 @@ end
     s = batch_session()                                  # :kettle is at [1, 2]
     pos = positions(s)
     @test pos[:kettle] == [1.0, 2.0] && pos[:wort] == layout(quiver(s))[:wort]
-    # (as read from a file: a vector of any numbers; anything else is not a position)
-    @test BrewQuiverUICore._position(Any[1, 2.5]) == [1.0, 2.5]
-    @test BrewQuiverUICore._position([3, 4]) == [3.0, 4.0]
-    @test BrewQuiverUICore._position(nothing) === nothing && BrewQuiverUICore._position("x") === nothing
-    @test BrewQuiverUICore._position(Any[1]) === nothing
+    # (as read from a file: a vector of numbers; anything else is not a position)
+    pq = quiver(batch_session())
+    for (stored, read) in ((Any[1, 2.5], [1.0, 2.5]), ([3, 4], [3.0, 4.0]), ("x", nothing), (Any[1], nothing))
+        nodeview(pq, :wort)["position"] = stored
+        @test BrewQuiverUICore._stored_position(pq, :wort) == read
+    end
+    @test BrewQuiverUICore._stored_position(pq, :mash) === nothing
 
     # layout! writes them as one undoable step, without brewing
     res, doc = result(s), state(s)

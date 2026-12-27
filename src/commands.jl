@@ -149,6 +149,7 @@ _fmt(x::Real) = (v = round(x; sigdigits = 4); string(isinteger(v) ? Int(v) : v))
 _fmt(x::Bool) = string(x)
 _fmt(::Nothing) = "nothing"
 _fmt(x::Symbol) = ":$x"
+_fmt(t::Union{Remaining, At}) = format(t)
 _fmt(x) = string(x)
 
 _fmt_contents(c::Contents) = _fmt_contents(c.liquid, c.solids)
@@ -429,8 +430,10 @@ end
 affected(c::SetArrowField, q::Quiver) = [c.source]
 revert_record(c::SetArrowField, q::Quiver) =
     Inverse(SetArrow(c.source, c.destination, c.index, q[c.source => c.destination, c.index]))
+# (the arrow set within the closed set of arrows: of its own type, for the WebAssembly build)
 perform!(q::Quiver, c::SetArrowField) =
-    (q[c.source => c.destination, c.index] = _with_field(c, q[c.source => c.destination, c.index]); nothing)
+    BrewQuiver._on_arrow(a -> (q[c.source => c.destination, c.index] = _rebuild(c, a, c.field, c.value); nothing),
+                         q[c.source => c.destination, c.index])
 
 # the arrow `a` with the field of `c` set (through the closed set of arrows, for the
 # WebAssembly build)
