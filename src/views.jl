@@ -508,9 +508,11 @@ function solution_rows(s::Session, sol::Solution)
     end
     return SolutionRows(sol.converged, sol.iterations, ps, ts)
 end
-_parameter_name_of(p::AbstractParameter)::String =
-    p isa Amount ? _parameter_name(p) : p isa Setting ? _parameter_name(p) : string(p)
-function _parameter_text(s::Session, p::AbstractParameter, v)::String
+# (inlined, taking values of abstract types; a parameter, a measure or a goal outside the
+# closed sets is named natively only, in `_on_other`: WebAssembly)
+@inline _parameter_name_of(p::AbstractParameter)::String =
+    p isa Amount ? _parameter_name(p) : p isa Setting ? _parameter_name(p) : BrewQuiver._on_other(string, p)
+@inline function _parameter_text(s::Session, p::AbstractParameter, v)::String
     p isa Amount && v isa Float64 && return "× " * format(v; digits = 3)
     if p isa Setting
         for f in arrow_fields(s, p.edge.first, p.edge.second, p.index)
@@ -522,13 +524,13 @@ end
 
 # the name of the measure of a target, and the text of a goal (or of a value reached), over
 # the measures and the units of the goals of BrewQuiver (WebAssembly)
-@eval function _measure_name(t::Target)::String
+@eval @inline function _measure_name(t::Target)::String
     f = t.f
     $([:(f isa $(typeof(m)) && return $(String(nameof(m)))) for m in BrewQuiver._MEASURES]...)
-    return string(nameof(f))
+    return BrewQuiver._on_other(m -> string(nameof(m)), f)
 end
-@eval function _goal_text(x::Union{Float64, Unitful.Quantity{Float64}})::String
+@eval @inline function _goal_text(x::Union{Float64, Unitful.Quantity{Float64}})::String
     x isa Float64 && return format(x)
     $([:(x isa $(typeof(1.0 * u)) && return format(x; unit = $u)) for u in unique(last.(BrewQuiver._TARGET_UNITS))]...)
-    return _fmt(x)
+    return BrewQuiver._on_other(_fmt, x)
 end
