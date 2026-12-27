@@ -118,7 +118,9 @@ end
     @test amount(s, :citra) ≈ 25u"g" && length(history(s)) == n + 1
     @test only(quiver(s)[:citra].initial.solids).ingredient == STARTER_LIBRARY["Citra"]
     @test add_lot!(s, "Citra") === :citra_2
-    @test add_lot!(s, "gypsum"; label = :salt) === :salt && amount(s, :salt) ≈ 1u"g"
+    @test add_lot!(s, "gypsum"; label = :salt) === :salt
+    c = quiver(s)[:salt].initial                       # dissolved, as BrewQuiver holds a salt
+    @test isempty(c.solids) && c.liquid.minerals.sulfate > 0u"mg"
     set_ingredient!(s, :citra, "Saaz")
     @test only(quiver(s)[:citra].initial.solids).ingredient == STARTER_LIBRARY["Saaz"]
     @test amount(s, :citra) ≈ 25u"g"

@@ -304,6 +304,24 @@ function save!(s::Session, path::Union{Nothing, AbstractString} = s.path)
     return s
 end
 
+"""
+    quiver_text(s::Session) -> String
+
+The file of quivers of `s` as text (see `writejson` of BrewQuiver), with the values computed
+by its brew when it is brewed: what [`save!`](@ref) writes, for a frontend that saves it
+itself (e.g. a browser, which downloads it). [`Session`](@ref) of
+`readjson(Quiver, IOBuffer(text))` opens it again. It does not mark the session saved.
+"""
+function quiver_text(s::Session)
+    io = IOBuffer()
+    if isbrewed(s)
+        writejson(io, s.quiver; results = _res(s))
+    else
+        writejson(io, s.quiver)
+    end
+    return String(take!(io))
+end
+
 # ---------------------------------------------------------------------------------------
 # selection
 

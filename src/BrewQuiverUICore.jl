@@ -45,7 +45,7 @@ export AbstractBrewStatus, Brewed, BrewFailed, isbrewed, BrewWarning
 export ItemRef, NodeRef, ArrowRef, isvalid_ref
 
 # sessions
-export Session, open_session, import_recipe, recipe_names, save!, brew!
+export Session, open_session, import_recipe, recipe_names, save!, quiver_text, brew!
 export quiver, result, status, changed, warnings, filepath, models
 export selection, select!, Add, deselect!, clear_selection!
 

@@ -171,9 +171,21 @@ function u_solve(json::String)
            digest(t.quantity * t.goal * t.reached) + digest(node_detail(s, :pale).amount)
 end
 
+# saving: a lot of gypsum added by name and connected to the mash, the quiver written to the
+# text of its file (with the values of its brew) and opened again; the digest of the text and
+# the sulfate of the mash of the session opened again
+function u_save(json::String)
+    s = session_of(json)
+    l = add_lot!(s, "gypsum")
+    apply!(s, Connect(l, :mash))
+    text = quiver_text(s)
+    s2 = session_of(text)
+    return digest(text) + ustrip(u"mg/L", profile(result(s2)[:mash]).sulfate)
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -198,4 +210,5 @@ const PROBES = [
     (name = "u_catalog", f = u_catalog, types = (String,), args = (SINGLE_BATCH,), js = u_catalog_js, gap = false),
     (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = false),
     (name = "u_solve", f = u_solve, types = (String,), args = (SINGLE_BATCH,), js = u_solve_js, gap = false),
+    (name = "u_save", f = u_save, types = (String,), args = (SINGLE_BATCH,), js = u_save_js, gap = true),
 ]

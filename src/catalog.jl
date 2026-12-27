@@ -139,7 +139,8 @@ function add_lot!(s::Session, text::AbstractString; label::Union{Nothing, Symbol
     name = ingredient_name(s, text)
     l = label === nothing ? fresh_label(s, name) : label
     i = _ingredient(s, name)
-    BrewQuiver._on_ingredient(x -> apply!(s, AddNode(l, _lot(Addition(x, default_amount(x))), nothing)), i)
+    # (the contents as BrewQuiver makes them: a salt or an acid dissolved in the liquid)
+    BrewQuiver._on_ingredient(x -> apply!(s, AddNode(l, Contents(x => default_amount(x)), nothing)), i)
     return l
 end
 
