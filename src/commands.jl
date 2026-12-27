@@ -733,9 +733,14 @@ revert_record(c::SetView, q::Quiver) =
     Inverse(SetView(c.label, c.key, deepcopy(get(nodeview(q, c.label), c.key, nothing))))
 function perform!(q::Quiver, c::SetView)
     v = nodeview(q, c.label)
-    c.value === nothing ? delete!(v, c.key) : (v[c.key] = deepcopy(c.value))
+    c.value === nothing ? delete!(v, c.key) : (v[c.key] = _copy_view(c.value))
     return nothing
 end
+# a copy of a value of a nodeview, not shared with the command (plain values without
+# `deepcopy`, which the WebAssembly build cannot compile)
+_copy_view(x::Union{AbstractString, Number, Symbol}) = x
+_copy_view(x::Vector{Float64}) = copy(x)
+_copy_view(x) = deepcopy(x)
 
 """
     MoveNode(label, position)

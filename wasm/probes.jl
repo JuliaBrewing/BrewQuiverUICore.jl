@@ -141,6 +141,6 @@ const PROBES = [
     (name = "u_style", f = u_style, types = (String,), args = (SINGLE_BATCH,), js = u_style_js, gap = false),
     (name = "u_layout", f = u_layout, types = (String,), args = (SINGLE_BATCH,), js = u_layout_js, gap = false),
     (name = "u_timeline", f = u_timeline, types = (String,), args = (SINGLE_BATCH,), js = u_timeline_js, gap = false),
-    (name = "u_inspect", f = u_inspect, types = (String,), args = (SINGLE_BATCH,), js = u_inspect_js, gap = true),
+    (name = "u_inspect", f = u_inspect, types = (String,), args = (SINGLE_BATCH,), js = u_inspect_js, gap = false),
     (name = "u_positions", f = u_positions, types = (String,), args = (SINGLE_BATCH,), js = u_positions_js, gap = true),
 ]
