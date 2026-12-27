@@ -308,10 +308,11 @@ function validate(c::SetIngredient, q::Quiver)
     x = q[c.label].initial
     (iszero(x.liquid) && length(x.solids) == 1 && only(x.solids) isa Addition) ||
         _refuse(c, ":$(c.label) is not a lot of one ingredient")
-    old = only(x.solids).ingredient
-    typeof(old) == typeof(c.ingredient) ||
-        _refuse(c, "a lot of $(lowercase(string(nameof(typeof(old)))))s takes a $(lowercase(string(nameof(typeof(old))))), " *
-                   "not a $(lowercase(string(nameof(typeof(c.ingredient)))))")
+    # (the kinds compared through the closed sets of BrewQuiver, not by a run-time test of
+    # types: WebAssembly)
+    old = BrewQuiver._on_solid(_lot_kind, only(x.solids))
+    new = BrewQuiver._on_ingredient(_kind, c.ingredient)
+    old == new || _refuse(c, "a lot of " * old * "s takes a " * old * ", not a " * new)
     _check_names(c, q, c.label, _with_ingredient(c, x))
 end
 affected(c::SetIngredient, q::Quiver) = [c.label]
@@ -321,6 +322,14 @@ perform!(q::Quiver, c::SetIngredient) = (q[c.label] = _with_ingredient(c, q[c.la
 _with_ingredient(c::SetIngredient, x::Contents) = BrewQuiver._on_solid(p -> _readdition(c, p), only(x.solids))
 _readdition(c::SetIngredient, p::Addition) =
     BrewQuiver._on_timing(t -> _lot(Addition(c.ingredient, p.amount, t)), p.timing)
+_lot_kind(p::Addition)::String = BrewQuiver._on_ingredient(_kind, p.ingredient)
+_lot_kind(p)::String = ""
+_kind(::Fermentable) = "fermentable"
+_kind(::Hop) = "hop"
+_kind(::Culture) = "culture"
+_kind(::Salt) = "salt"
+_kind(::Acid) = "acid"
+_kind(i::AbstractIngredient) = lowercase(string(nameof(typeof(i))))
 _readdition(c::SetIngredient, p) = _refuse(c, ":$(c.label) is not a lot of one ingredient")
 
 # the liquor of a lot of liquor only (water, a salt or an acid dissolved), or a refusal
