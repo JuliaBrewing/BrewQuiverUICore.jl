@@ -235,6 +235,7 @@ amount(s, label) = only(solids(quiver(s)[label].initial)).amount
             save!(s, f)
             @test read(f, String) == t
         end
+        @test !occursin("\"computed\"", quiver_text(Session(overdrawn())))   # it does not brew
     end
 
     @testset "Saved marker" begin

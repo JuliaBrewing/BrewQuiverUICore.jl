@@ -144,6 +144,11 @@ end
     end
 
     @testset "Refusals" begin
+        # a lot of a salt or of an acid dissolves, so its amount is a mass (a volume too, for
+        # an acid): with a count there is no command to apply
+        @test_throws ArgumentError AddNode(:gypsum, Salt(Gypsum()) => 4)
+        @test_throws ArgumentError SetInitial(:gypsum, Acid(LacticAcid()) => 2)
+
         refused = [
             SetAmount(:nowhere, 1u"kg") => "no node labelled :nowhere",
             SetAmount(:pale, -1u"kg") => "negative",
