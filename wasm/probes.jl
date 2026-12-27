@@ -144,7 +144,10 @@ function u_catalog(json::String)
     l = add_lot!(s, "cascad")
     apply!(s, Connect(l, :kettle, Transfer(20u"g"; remaining = 15u"minute")))
     set_ingredient!(s, l, "Saaz")
-    return 1000.0 * length(found) + digest(String(l)) + ustrip(node_summary(s, :chilled).ibu)
+    ibu = node_summary(s, :chilled).ibu
+    # (narrowed before `ustrip`: on the `Union{Missing, ...}` itself the WebAssembly build
+    # gives no number)
+    return 1000.0 * length(found) + digest(String(l)) + (ibu isa Missing ? -1.0 : ustrip(ibu))
 end
 
 # the entries compiled for the probes with a String: taking a JavaScript string
