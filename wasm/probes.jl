@@ -121,9 +121,21 @@ function u_positions(json::String)
     return d
 end
 
+# the view of a node and the selection: a color set (`SetView`), a node and an arrow selected,
+# one added and one removed; the number selected and the digest of the color
+function u_select(json::String)
+    s = session_of(json)
+    apply!(s, SetView(:kettle, "color", "#aa3300"))
+    select!(s, NodeRef(:kettle), ArrowRef(:kettle, :wort, 1))
+    select!(s, Add(), NodeRef(:wort), NodeRef(:kettle))
+    deselect!(s, ArrowRef(:kettle, :wort, 1))
+    c = node_color(s, :kettle)
+    return 100.0 * length(selection(s)) + (c isa String ? digest(c) : 0.0)
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions)
+          :u_positions, :u_select)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -143,4 +155,5 @@ const PROBES = [
     (name = "u_timeline", f = u_timeline, types = (String,), args = (SINGLE_BATCH,), js = u_timeline_js, gap = false),
     (name = "u_inspect", f = u_inspect, types = (String,), args = (SINGLE_BATCH,), js = u_inspect_js, gap = false),
     (name = "u_positions", f = u_positions, types = (String,), args = (SINGLE_BATCH,), js = u_positions_js, gap = false),
+    (name = "u_select", f = u_select, types = (String,), args = (SINGLE_BATCH,), js = u_select_js, gap = true),
 ]

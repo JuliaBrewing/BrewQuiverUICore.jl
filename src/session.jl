@@ -322,8 +322,21 @@ Selects `refs`, replacing the selection. Refs to items not in the quiver are ref
 """
 function select!(s::Session, refs::ItemRef...)
     _check_refs(s, refs)
-    s.selection = unique!(ItemRef[refs...])
+    out = ItemRef[]
+    for r in refs
+        _push_new!(out, r)
+    end
+    s.selection = out
     return s
+end
+
+# `r` pushed to `refs` unless it is there (without `unique!`, whose set of the type of the
+# first element the WebAssembly build cannot make)
+function _push_new!(refs::Vector{ItemRef}, r::ItemRef)
+    for x in refs
+        x == r && return refs
+    end
+    return push!(refs, r)
 end
 
 """
@@ -334,7 +347,14 @@ Adds `refs` to the selection (e.g. a click with shift), as the last selected.
 struct Add end
 function select!(s::Session, ::Add, refs::ItemRef...)
     _check_refs(s, refs)
-    s.selection = unique!(ItemRef[filter(r -> !(r in refs), s.selection); refs...])
+    out = ItemRef[]
+    for r in s.selection
+        r in refs || _push_new!(out, r)
+    end
+    for r in refs
+        _push_new!(out, r)
+    end
+    s.selection = out
     return s
 end
 

@@ -716,18 +716,29 @@ function validate(c::SetView, q::Quiver)
     _check_node(c, q, c.label)
     c.value === nothing && return nothing
     occursin('.', c.key) && return nothing
-    _check_view(c, Val(Symbol(c.key)), c.value)
+    # (the keys compared as strings: no dispatch on a symbol known when it runs, for the
+    # WebAssembly build)
+    k = c.key
+    k == "position" && return (_is_position(c.value) || _refuse(c, "a position is [x, y]"); nothing)
+    k == "collapsed" && return (c.value isa Bool || _refuse(c, "collapsed is true or false"); nothing)
+    k == "color" && return (_is_color(c.value) || _refuse(c, "a color is \"#rrggbb\""); nothing)
+    k == "note" && return (c.value isa AbstractString || _refuse(c, "a note is a string"); nothing)
+    _refuse(c, "\"" * k * "\" is not a key of the nodeview convention; " *
+               "a frontend's own keys have its prefix, e.g. \"term." * k * "\"")
 end
-_check_view(c, ::Val{:position}, v) =
-    (v isa AbstractVector && length(v) == 2 && all(x -> x isa Real && isfinite(x), v)) ||
-        _refuse(c, "a position is [x, y]")
-_check_view(c, ::Val{:collapsed}, v) = v isa Bool || _refuse(c, "collapsed is true or false")
-_check_view(c, ::Val{:color}, v) =
-    (v isa AbstractString && occursin(r"^#[0-9a-fA-F]{6}$", v)) || _refuse(c, "a color is \"#rrggbb\"")
-_check_view(c, ::Val{:note}, v) = v isa AbstractString || _refuse(c, "a note is a string")
-_check_view(c, ::Val, v) =
-    _refuse(c, "$(repr(c.key)) is not a key of the nodeview convention; " *
-               "a frontend's own keys have its prefix, e.g. \"term.$(c.key)\"")
+_is_position(v::AbstractVector{<:Real}) = length(v) == 2 && isfinite(v[1]) && isfinite(v[2])
+_is_position(v::AbstractVector) = length(v) == 2 && all(x -> x isa Real && isfinite(x), v)
+_is_position(v) = false
+# "#rrggbb" (without a regular expression)
+function _is_color(v::AbstractString)
+    length(v) == 7 && ncodeunits(v) == 7 || return false
+    first(v) == '#' || return false
+    for c in Iterators.drop(v, 1)
+        isxdigit(c) || return false
+    end
+    return true
+end
+_is_color(v) = false
 affected(::SetView, ::Quiver) = Symbol[]
 revert_record(c::SetView, q::Quiver) =
     Inverse(SetView(c.label, c.key, deepcopy(get(nodeview(q, c.label), c.key, nothing))))

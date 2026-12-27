@@ -36,6 +36,7 @@ table) is compared through a digest of its characters.
 | `u_timeline(json)` | the length of the brew day, from `vessel_bookings` |
 | `u_inspect(json)` | the inspector: `node_detail`, `arrow_fields`, `edit_arrow_field!`, `edit_amount!`, `models_in_use` |
 | `u_positions(json)` | the positions of the nodes once stored, from `positions` |
+| `u_select(json)` | a color set with `SetView`, and `select!`, `Add()` and `deselect!` |
 
 ## For a frontend in the browser
 
