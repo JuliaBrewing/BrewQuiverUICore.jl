@@ -185,5 +185,5 @@ const PROBES = [
     (name = "u_select", f = u_select, types = (String,), args = (SINGLE_BATCH,), js = u_select_js, gap = false),
     (name = "u_template", f = u_template, types = (String,), args = ("single batch",), js = u_template_js, gap = false),
     (name = "u_catalog", f = u_catalog, types = (String,), args = (SINGLE_BATCH,), js = u_catalog_js, gap = false),
-    (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = true),
+    (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = false),
 ]
