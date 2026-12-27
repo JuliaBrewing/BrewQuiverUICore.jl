@@ -219,6 +219,24 @@ amount(s, label) = only(solids(quiver(s)[label].initial)).amount
         @test state(s) == edited && amount(s, :pale) ≈ 4.8u"kg"
     end
 
+    @testset "The text of the file" begin
+        s = Session(single_batch())
+        apply!(s, SetView(:kettle, "color", "#aa3300"))
+        t = quiver_text(s)
+        @test isdirty(s)                                    # (not saved)
+        @test occursin("\"computed\"", t)                   # with the values of the brew
+        s2 = Session(readjson(Quiver, IOBuffer(t)))
+        @test isequal([(n.label, n.original_gravity, n.ibu) for n in node_summaries(s2)],
+                      [(n.label, n.original_gravity, n.ibu) for n in node_summaries(s)])
+        @test node_color(s2, :kettle) == "#aa3300"
+        @test quiver_text(s2) == t
+        mktempdir() do dir                                  # what save! writes
+            f = joinpath(dir, "q.json")
+            save!(s, f)
+            @test read(f, String) == t
+        end
+    end
+
     @testset "Saved marker" begin
         mktempdir() do dir
             file = joinpath(dir, "bitter.quiver.json")

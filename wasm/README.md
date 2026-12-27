@@ -41,6 +41,7 @@ table) is compared through a digest of its characters.
 | `u_catalog(json)` | `search_ingredients`, a lot added by name (`add_lot!`), connected, and its ingredient changed (`set_ingredient!`) |
 | `u_units(json)` | a unit chosen by its index (`with_unit`), the choices as data (`unit_choices`), and an amount shown in it |
 | `u_solve(json)` | `Solve` for an original gravity given by names, and `solution_rows(s, sol)` |
+| `u_save(json)` | a lot of gypsum added and connected, the quiver written with `quiver_text` and opened again |
 
 ## For a frontend in the browser
 
