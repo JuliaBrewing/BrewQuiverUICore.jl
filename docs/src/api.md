@@ -150,6 +150,9 @@ edit_amount!
 timeline_rows
 vessel_bookings
 solution_rows
+SolutionRows
+SolvedParameter
+SolvedTarget
 ```
 
 ## Layout

@@ -827,5 +827,5 @@ _check_parameter(c, q, p::Amount) = foreach(l -> _check_node(c, q, l), p.labels)
 _check_parameter(c, q, p::Setting) = _check_arrow(c, q, p.edge.first, p.edge.second, p.index)
 affected(::Solve, ::Quiver) = AllNodes()
 revert_record(::Solve, q::Quiver) = Snapshot(q)
-perform!(s, c::Solve) = solve!(s.quiver, c.targets...; vary = c.vary, models = _models(s),
+perform!(s, c::Solve) = solve!(s.quiver, c.targets; vary = c.vary, models = _models(s),
                                rtol = c.rtol, maxiter = c.maxiter)

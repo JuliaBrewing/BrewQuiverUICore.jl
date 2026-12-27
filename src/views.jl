@@ -435,6 +435,7 @@ _timeline(s::Session, start) = isbrewed(s) ? timeline(_res(s), s.quiver; start =
 
 """
     solution_rows(sol::Solution)
+    solution_rows(s::Session, sol::Solution) -> SolutionRows
 
 A `Solution` of [`Solve`](@ref) as plain data: `(converged, iterations, parameters,
 targets)`, with `parameters` as NamedTuples `(name, value)` (e.g. `"amount of :pale"` and
@@ -449,3 +450,85 @@ end
 _parameter_name(p::Amount) = "amount of " * join((":$l" for l in p.labels), ", ")
 _parameter_name(p::Setting) = "$(_field_name(p.field)) of $(_edge(p.edge.first, p.edge.second, p.index))"
 _parameter_name(p::AbstractParameter) = string(p)
+
+"""
+    SolvedParameter
+
+A parameter varied by [`Solve`](@ref): its `name` (e.g. `"amount of :pale, :crystal"`) and
+the `text` of its value found (e.g. `"× 0.988"`, the factor of the amounts, or `"62 °C"`).
+"""
+struct SolvedParameter
+    name::String
+    text::String
+end
+
+"""
+    SolvedTarget
+
+A target of [`Solve`](@ref): its `node`, the name of its `quantity` (e.g. `"gravity"`), and
+the texts of its `goal` and of the value `reached`.
+"""
+struct SolvedTarget
+    node::Symbol
+    quantity::String
+    goal::String
+    reached::String
+end
+
+"""
+    SolutionRows
+
+A `Solution` of [`Solve`](@ref) as concrete data (see [`solution_rows`](@ref)`(s, sol)`):
+`converged`, `iterations`, `parameters` (a `Vector{SolvedParameter}`) and `targets` (a
+`Vector{SolvedTarget}`).
+"""
+struct SolutionRows
+    converged::Bool
+    iterations::Int
+    parameters::Vector{SolvedParameter}
+    targets::Vector{SolvedTarget}
+end
+
+"""
+    solution_rows(s::Session, sol::Solution)
+
+The solution `sol` of a [`Solve`](@ref) applied to `s`, as concrete data with texts (which
+the WebAssembly build can make, unlike the values of `solution_rows(sol)`): the values of the
+settings found as their arrows now show them, the factor of the amounts, and the goals and
+values reached.
+"""
+function solution_rows(s::Session, sol::Solution)
+    ps = SolvedParameter[]
+    for (p, v) in sol.parameters
+        push!(ps, SolvedParameter(_parameter_name_of(p), _parameter_text(s, p, v)))
+    end
+    ts = SolvedTarget[]
+    for (t, r) in sol.targets
+        push!(ts, SolvedTarget(t.node, _measure_name(t), _goal_text(t.goal), _goal_text(r)))
+    end
+    return SolutionRows(sol.converged, sol.iterations, ps, ts)
+end
+_parameter_name_of(p::AbstractParameter)::String =
+    p isa Amount ? _parameter_name(p) : p isa Setting ? _parameter_name(p) : string(p)
+function _parameter_text(s::Session, p::AbstractParameter, v)::String
+    p isa Amount && v isa Float64 && return "× " * format(v; digits = 3)
+    if p isa Setting
+        for f in arrow_fields(s, p.edge.first, p.edge.second, p.index)
+            f.name === p.field && return f.text
+        end
+    end
+    return ""
+end
+
+# the name of the measure of a target, and the text of a goal (or of a value reached), over
+# the measures and the units of the goals of BrewQuiver (WebAssembly)
+@eval function _measure_name(t::Target)::String
+    f = t.f
+    $([:(f isa $(typeof(m)) && return $(String(nameof(m)))) for m in BrewQuiver._MEASURES]...)
+    return string(nameof(f))
+end
+@eval function _goal_text(x::Union{Float64, Unitful.Quantity{Float64}})::String
+    x isa Float64 && return format(x)
+    $([:(x isa $(typeof(1.0 * u)) && return format(x; unit = $u)) for u in unique(last.(BrewQuiver._TARGET_UNITS))]...)
+    return _fmt(x)
+end

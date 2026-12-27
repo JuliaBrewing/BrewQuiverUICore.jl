@@ -165,10 +165,10 @@ end
 function u_solve(json::String)
     s = session_of(json)
     sol = apply!(s, Solve(Target[Target(:chilled, "gravity", 13.0, "plato")], Amount(:pale, :crystal)))
-    r = solution_rows(sol)
+    r = solution_rows(s, sol)
     t = r.targets[1]
-    return (r.converged ? 1000.0 : 0.0) + digest(r.parameters[1].name) + digest(t.quantity) +
-           digest(node_detail(s, :pale).amount)
+    return (r.converged ? 1000.0 : 0.0) + digest(r.parameters[1].name * r.parameters[1].text) +
+           digest(t.quantity * t.goal * t.reached) + digest(node_detail(s, :pale).amount)
 end
 
 # the entries compiled for the probes with a String: taking a JavaScript string

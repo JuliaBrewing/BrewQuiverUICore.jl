@@ -68,7 +68,7 @@ export NodeSummary, node_summary, node_summaries, RESULT_COLUMNS, node_color, ve
     results_table, ArrowSummary, ArrowParameter, arrow_summary, arrow_summaries, FieldSpec, fields,
     solid_rows, liquor_rows, mineral_rows, node_detail, NodeDetail, ContentsDetail, ContentRow,
     contents_detail, ArrowField, arrow_fields, edit_arrow_field!, edit_amount!, timeline_rows, vessel_bookings,
-    solution_rows
+    solution_rows, SolutionRows, SolvedParameter, SolvedTarget
 
 # layout
 export layout, layout!, positions, crossings

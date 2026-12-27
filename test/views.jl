@@ -282,6 +282,19 @@
               "amount of :cascade => :kettle #2"
         @test r.targets[1].node == :fermentor && r.targets[1].quantity == "gravity"
         @test r.targets[1].reached ≈ 1.050u"sg" && r.targets[2].goal == 30u"IBU"
+        # as concrete data with texts
+        c = solution_rows(s3, sol)
+        @test c isa SolutionRows && c.converged == r.converged && c.iterations == r.iterations
+        @test [p.name for p in c.parameters] == [p.name for p in r.parameters]
+        @test startswith(c.parameters[1].text, "× ")
+        @test c.targets[1] == SolvedTarget(:fermentor, "gravity", "1.050 sg", "1.050 sg")
+        @test c.targets[2].quantity == "ibu" && c.targets[2].goal == format(30u"IBU")
+        sol = apply!(s3, Solve(Target[Target(:fermentor, "gravity", 12.0, "plato")],
+                               Setting(:rested => :kettle, :absorption)))
+        c = solution_rows(s3, sol)
+        @test c.parameters[1].name == "absorption of :rested => :kettle"
+        @test c.parameters[1].text == only(f.text for f in arrow_fields(s3, :rested, :kettle) if f.name === :absorption)
+        @test c.targets[1].goal == "12.0 °P"
     end
 end
 
