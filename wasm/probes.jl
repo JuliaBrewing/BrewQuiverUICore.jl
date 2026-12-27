@@ -133,9 +133,12 @@ function u_select(json::String)
     return 100.0 * length(selection(s)) + (c isa String ? digest(c) : 0.0)
 end
 
+# a new quiver from a template (by its name), brewed: the original gravity of its chilled wort
+u_template(name::String) = sg_of(node_summary(Session(template(name)), :chilled).original_gravity)
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select)
+          :u_positions, :u_select, :u_template)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -156,4 +159,5 @@ const PROBES = [
     (name = "u_inspect", f = u_inspect, types = (String,), args = (SINGLE_BATCH,), js = u_inspect_js, gap = false),
     (name = "u_positions", f = u_positions, types = (String,), args = (SINGLE_BATCH,), js = u_positions_js, gap = false),
     (name = "u_select", f = u_select, types = (String,), args = (SINGLE_BATCH,), js = u_select_js, gap = true),
+    (name = "u_template", f = u_template, types = (String,), args = ("single batch",), js = u_template_js, gap = true),
 ]

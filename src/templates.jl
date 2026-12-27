@@ -121,17 +121,18 @@ const TEMPLATES = [
     "split batch" => "one wort fermented in two fermentors, with two yeasts",
     "brew in a bag" => "mash in the kettle, the bag lifted, no sparge"]
 
-const _TEMPLATE_BUILDERS = Dict("single batch" => _single_batch, "parti-gyle" => _parti_gyle,
-                                "split batch" => _split_batch, "brew in a bag" => _brew_in_a_bag)
-
 """
     template(name) -> Quiver
 
 A new quiver of the template `name` (see [`TEMPLATES`](@ref)), with the ingredients of the
 [`STARTER_LIBRARY`](@ref) and typical amounts, to be changed.
 """
-function template(name::AbstractString)
-    f = get(_TEMPLATE_BUILDERS, name, nothing)
-    f === nothing && throw(ArgumentError("$(repr(name)) is not a template: " * join((repr(first(t)) for t in TEMPLATES), ", ")))
-    return f()
+function template(name::AbstractString)::QuiverType
+    # (by name, not from a dictionary of functions: a quiver of a concrete type, for the
+    # WebAssembly build)
+    name == "single batch" && return _single_batch()
+    name == "parti-gyle" && return _parti_gyle()
+    name == "split batch" && return _split_batch()
+    name == "brew in a bag" && return _brew_in_a_bag()
+    _fail(() -> "$(repr(name)) is not a template: " * join((repr(first(t)) for t in TEMPLATES), ", "))
 end
