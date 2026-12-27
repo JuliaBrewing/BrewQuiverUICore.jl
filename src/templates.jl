@@ -1,13 +1,19 @@
 # Templates: quivers to start from, of the usual shapes of brews, with the ingredients of the
 # starter library (to be changed for one's own).
 
-_ing(name) = STARTER_LIBRARY[name]
+# a lot of the starter ingredient `name`: added through the closed set of the ingredients of
+# BrewQuiver, so that the lot is of a concrete type (for the WebAssembly build)
+function _lot!(q, label::Symbol, name::String, amount)
+    i = get(STARTER_LIBRARY.ingredients, name, nothing)
+    i === nothing && _fail(() -> "$(repr(name)) is not in the starter library")
+    return BrewQuiver._on_ingredient(x -> add!(q, label, x => amount), i)
+end
 
 # the hot side of a batch: a mash with a sparge, its runnings drained into `first` and
 # `second` (stages already added)
 function _mash_and_sparge!(q, grist, strike, sparge; first = :kettle, second = first)
     for (label, name, amount) in grist
-        add!(q, label, _ing(name) => amount)
+        _lot!(q, label, name, amount)
     end
     add!(q, :strike_water, water(strike; temperature = 75u"°C"))
     add!(q, :sparge_water, water(sparge; temperature = 80u"°C"))
@@ -35,9 +41,9 @@ function _single_batch()
     add!(q, :kettle, :wort, :chilled; vessel = :kettle)
     _mash_and_sparge!(q, [(:pale, "Pale ale malt", 4.5u"kg"), (:crystal, "Crystal 60", 0.3u"kg")],
                       16u"L", 14u"L")
-    add!(q, :cascade, _ing("Cascade") => 50u"g")
-    add!(q, :yeast, _ing("US-05") => 1)
-    add!(q, :priming_sugar, _ing("Corn sugar") => 130u"g")
+    _lot!(q, :cascade, "Cascade", 50u"g")
+    _lot!(q, :yeast, "US-05", 1)
+    _lot!(q, :priming_sugar, "Corn sugar", 130u"g")
     add!(q, :fermentor, :beer; vessel = :fermentor)
     add!(q, :bottling, :bottles; vessel = :bottles)
     _boil!(q, :kettle, :wort, :chilled, :cascade, (25u"g", 25u"g"))
@@ -57,9 +63,9 @@ function _parti_gyle()
     end
     _mash_and_sparge!(q, [(:pale, "Maris Otter", 6.5u"kg"), (:crystal, "Crystal 60", 0.3u"kg")],
                       24u"L", 20u"L"; first = :kettle1, second = :kettle2)
-    add!(q, :goldings, _ing("East Kent Goldings") => 100u"g")
+    _lot!(q, :goldings, "East Kent Goldings", 100u"g")
     for i in 1:2
-        add!(q, Symbol(:yeast, i), _ing("S-04") => 1)
+        _lot!(q, Symbol(:yeast, i), "S-04", 1)
         add!(q, Symbol(:fermentor, i), Symbol(:beer, i); vessel = Symbol(:fermentor, i))
     end
     _boil!(q, :kettle1, :wort1, :chilled1, :goldings, (40u"g", 20u"g"))
@@ -77,10 +83,10 @@ function _split_batch()
     add!(q, :kettle, :wort, :chilled; vessel = :kettle)
     _mash_and_sparge!(q, [(:pale, "Pilsner malt", 4.5u"kg"), (:wheat, "Wheat malt", 0.5u"kg")],
                       16u"L", 14u"L")
-    add!(q, :hops, _ing("Saaz") => 60u"g")
+    _lot!(q, :hops, "Saaz", 60u"g")
     _boil!(q, :kettle, :wort, :chilled, :hops, (40u"g", 20u"g"))
     for (i, yeast) in enumerate(("US-05", "T-58"))
-        add!(q, Symbol(:yeast, i), _ing(yeast) => 1)
+        _lot!(q, Symbol(:yeast, i), yeast, 1)
         add!(q, Symbol(:fermentor, i), Symbol(:beer, i); vessel = Symbol(:fermentor, i))
         connect!(q, :chilled => Symbol(:fermentor, i), i == 1 ? Transfer(50u"percent") : Drain(retain = 1u"L"))
         connect!(q, Symbol(:yeast, i) => Symbol(:fermentor, i))
@@ -91,10 +97,10 @@ end
 
 function _brew_in_a_bag()
     q = Quiver()
-    add!(q, :pale, _ing("Pale ale malt") => 4.5u"kg")
+    _lot!(q, :pale, "Pale ale malt", 4.5u"kg")
     add!(q, :water, water(30u"L"; temperature = 72u"°C"))
-    add!(q, :cascade, _ing("Cascade") => 50u"g")
-    add!(q, :yeast, _ing("US-05") => 1)
+    _lot!(q, :cascade, "Cascade", 50u"g")
+    _lot!(q, :yeast, "US-05", 1)
     add!(q, :mash, :rested, :kettle, :wort, :chilled; vessel = :kettle)
     add!(q, :bag; vessel = :bag)
     add!(q, :fermentor, :beer; vessel = :fermentor)
@@ -121,17 +127,18 @@ const TEMPLATES = [
     "split batch" => "one wort fermented in two fermentors, with two yeasts",
     "brew in a bag" => "mash in the kettle, the bag lifted, no sparge"]
 
-const _TEMPLATE_BUILDERS = Dict("single batch" => _single_batch, "parti-gyle" => _parti_gyle,
-                                "split batch" => _split_batch, "brew in a bag" => _brew_in_a_bag)
-
 """
     template(name) -> Quiver
 
 A new quiver of the template `name` (see [`TEMPLATES`](@ref)), with the ingredients of the
 [`STARTER_LIBRARY`](@ref) and typical amounts, to be changed.
 """
-function template(name::AbstractString)
-    f = get(_TEMPLATE_BUILDERS, name, nothing)
-    f === nothing && throw(ArgumentError("$(repr(name)) is not a template: " * join((repr(first(t)) for t in TEMPLATES), ", ")))
-    return f()
+function template(name::AbstractString)::QuiverType
+    # (by name, not from a dictionary of functions: a quiver of a concrete type, for the
+    # WebAssembly build)
+    name == "single batch" && return _single_batch()
+    name == "parti-gyle" && return _parti_gyle()
+    name == "split batch" && return _split_batch()
+    name == "brew in a bag" && return _brew_in_a_bag()
+    _fail(() -> "$(repr(name)) is not a template: " * join((repr(first(t)) for t in TEMPLATES), ", "))
 end

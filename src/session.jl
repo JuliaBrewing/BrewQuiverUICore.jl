@@ -320,10 +320,21 @@ selection(s::Session) = s.selection
 
 Selects `refs`, replacing the selection. Refs to items not in the quiver are refused.
 """
-function select!(s::Session, refs::ItemRef...)
+function select!(s::Session, refs::Vararg{ItemRef, N}) where {N}     # (specialized on N: WebAssembly)
     _check_refs(s, refs)
-    s.selection = unique!(ItemRef[refs...])
+    out = ItemRef[]
+    for r in refs
+        _push_new!(out, r)
+    end
+    s.selection = out
     return s
+end
+
+# `r` pushed to `refs` unless it is there (without `unique!`, whose set of the type of the
+# first element the WebAssembly build cannot make)
+function _push_new!(refs::Vector{ItemRef}, r::ItemRef)
+    _has(refs, r) || push!(refs, r)
+    return refs
 end
 
 """
@@ -332,9 +343,16 @@ end
 Adds `refs` to the selection (e.g. a click with shift), as the last selected.
 """
 struct Add end
-function select!(s::Session, ::Add, refs::ItemRef...)
+function select!(s::Session, ::Add, refs::Vararg{ItemRef, N}) where {N}
     _check_refs(s, refs)
-    s.selection = unique!(ItemRef[filter(r -> !(r in refs), s.selection); refs...])
+    out = ItemRef[]
+    for r in s.selection
+        _has(refs, r) || _push_new!(out, r)
+    end
+    for r in refs
+        _push_new!(out, r)
+    end
+    s.selection = out
     return s
 end
 
@@ -343,7 +361,22 @@ end
 
 Removes `refs` from the selection.
 """
-deselect!(s::Session, refs::ItemRef...) = (filter!(r -> !(r in refs), s.selection); s)
+function deselect!(s::Session, refs::Vararg{ItemRef, N}) where {N}
+    out = ItemRef[]
+    for r in s.selection
+        _has(refs, r) || push!(out, r)
+    end
+    s.selection = out
+    return s
+end
+
+# whether `r` is one of `refs` (a plain `Bool`, for the WebAssembly build)
+function _has(refs, r::ItemRef)::Bool
+    for x in refs
+        (x == r) === true && return true
+    end
+    return false
+end
 
 """
     clear_selection!(s::Session)
@@ -354,7 +387,7 @@ clear_selection!(s::Session) = (empty!(s.selection); s)
 
 function _check_refs(s, refs)
     for r in refs
-        isvalid_ref(s.quiver, r) || throw(ArgumentError("$r is not in the quiver"))
+        isvalid_ref(s.quiver, r) || _fail(() -> "$r is not in the quiver")
     end
 end
 
