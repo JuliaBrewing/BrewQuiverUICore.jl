@@ -77,12 +77,34 @@ the malt of a lot. [`vessel_groups`](@ref) groups the nodes by vessel, the lots 
 vessel_groups(s)
 ```
 
-[`node_detail`](@ref) has everything an inspector shows: the summary, the initial contents,
-the contents and leftover in the brew (with [`solid_rows`](@ref), [`liquor_rows`](@ref) and
-[`mineral_rows`](@ref)), and the arrows in and out.
+[`node_detail`](@ref) has everything an inspector shows, as a [`NodeDetail`](@ref): the
+summary, the initial contents, the contents and leftover in the brew, as
+[`ContentsDetail`](@ref)s (rows of solids, of the liquid and of the minerals, in the units of
+the session), the arrows in and out, and for a lot its amount and ingredient:
 
 ```@example views
-[(r.name, format(r.amount), format(r.timing)) for r in solid_rows(node_detail(s, :kettle).contents)]
+d = node_detail(s, :kettle)
+[(r.name, r.text, r.timing) for r in d.contents.solids]
+```
+
+```@example views
+p = node_detail(s, :pale)
+(p.ingredient, p.amount)
+```
+
+[`edit_amount!`](@ref) sets the amount of a lot from what a user typed. The fields of an
+arrow, for its inspector, are [`arrow_fields`](@ref) ([`ArrowField`](@ref)s), and
+[`edit_arrow_field!`](@ref) sets one from what a user typed:
+
+```@example views
+[(f.label, f.text, f.editable) for f in arrow_fields(s, :kettle, :wort)]
+```
+
+The rows of BrewQuiver's contents, with their own values, are also given by
+[`solid_rows`](@ref), [`liquor_rows`](@ref) and [`mineral_rows`](@ref):
+
+```@example views
+[(r.name, format(r.amount), format(r.timing)) for r in solid_rows(result(s)[:kettle])]
 ```
 
 [`fields`](@ref) describes the fields of an arrow or of equipment, for forms, with the units

@@ -34,6 +34,8 @@ table) is compared through a digest of its characters.
 | `u_style(json)` | the bottled beer against a style (`style_check`): the measures inside its ranges |
 | `u_layout(json)` | the `layout` of the quiver |
 | `u_timeline(json)` | the length of the brew day, from `vessel_bookings` |
+| `u_inspect(json)` | the inspector: `node_detail`, `arrow_fields`, `edit_arrow_field!`, `edit_amount!`, `models_in_use` |
+| `u_positions(json)` | the positions of the nodes once stored, from `positions` |
 
 ## For a frontend in the browser
 
@@ -43,6 +45,10 @@ table) is compared through a digest of its characters.
 - Parse what a user types with `parse_as(s, text, current)`, which gives a value of the type
   of `current` (a command built with it has a concrete type), not with `parse_value`, whose
   value can be of any unit.
+- Build the inspector from `node_detail` (a `NodeDetail`, with the rows of the contents) and
+  `arrow_fields` (`ArrowField`s), and edit what the user types in them with
+  `edit_arrow_field!` and `edit_amount!`: they read it with the type of the field, so no
+  value of an engine type passes through the frontend.
 - Narrow a value of the view data that may be `missing` (`Union{Missing, Q}`) to its concrete
   type before using it (`x isa Q ? ustrip(x) : NaN`): `ustrip` on the union fails.
 - What differs from the native build, by the extension

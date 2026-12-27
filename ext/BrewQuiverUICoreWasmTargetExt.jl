@@ -8,6 +8,7 @@ const UI = BrewQuiverUICore
 # the session brews with the default models (the choice of models stays native: each choice
 # would compile the brew again), so its models and its brew have concrete types
 WasmTarget.@wasm_overlay UI._models(s::UI.Session) = BrewQuiver.DEFAULT_MODELS
+WasmTarget.@wasm_overlay UI.models_in_use(s::UI.Session) = BrewQuiver.DEFAULT_MODELS
 WasmTarget.@wasm_overlay UI._res(s::UI.Session) =
     s.result::BrewQuiver.BrewResult{typeof(BrewQuiver.DEFAULT_MODELS)}
 

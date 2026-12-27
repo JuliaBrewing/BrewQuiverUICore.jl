@@ -328,15 +328,31 @@ function positions(s::Session)
     auto = nothing
     out = Dict{Symbol, Vector{Float64}}()
     for n in nodes(q)
-        p = get(nodeview(q, n), "position", nothing)
+        p = _stored_position(q, n)
         if p === nothing
             auto === nothing && (auto = layout(q))
             out[n] = auto[n]
         else
-            out[n] = Float64[p...]
+            out[n] = p
         end
     end
     return out
+end
+
+# the position stored in the nodeview of `n` (a vector of two numbers, as read from a file),
+# or `nothing`; narrowed here, without calls on a value of an abstract type (for the
+# WebAssembly build)
+function _stored_position(q::Quiver, n::Symbol)::Union{Nothing, Vector{Float64}}
+    p = get(nodeview(q, n), "position", nothing)
+    p isa Vector{Float64} && return length(p) == 2 ? copy(p) : nothing
+    if p isa Vector{Any} && length(p) == 2
+        x, y = p[1], p[2]
+        a = x isa Float64 ? x : x isa Int ? Float64(x) : NaN
+        b = y isa Float64 ? y : y isa Int ? Float64(y) : NaN
+        return Float64[a, b]
+    end
+    p isa Vector{Int} && length(p) == 2 && return Float64[p[1], p[2]]
+    return nothing
 end
 
 """
@@ -350,7 +366,7 @@ function layout!(s::Session; description::AbstractString = "Arrange the nodes", 
     pos = layout(s.quiver; kwargs...)
     transaction(s, description) do
         for n in nodes(s.quiver)
-            get(nodeview(s.quiver, n), "position", nothing) == pos[n] && continue
+            _stored_position(s.quiver, n) == pos[n] && continue
             apply!(s, MoveNode(n, pos[n]))
         end
     end

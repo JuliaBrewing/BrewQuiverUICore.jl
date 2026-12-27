@@ -139,6 +139,14 @@ solid_rows
 liquor_rows
 mineral_rows
 node_detail
+NodeDetail
+contents_detail
+ContentsDetail
+ContentRow
+arrow_fields
+ArrowField
+edit_arrow_field!
+edit_amount!
 timeline_rows
 vessel_bookings
 solution_rows
