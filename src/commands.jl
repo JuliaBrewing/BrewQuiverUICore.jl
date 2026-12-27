@@ -189,16 +189,21 @@ end
 # the files of quivers refer to ingredients by name: two different ones cannot share a name
 function _check_names(cmd, q, label, c::Contents)
     for p in c.solids
-        p isa Addition || continue
+        name = BrewQuiver._on_solid(_lot_name, p)
+        isempty(name) && continue
         for n in nodes(q)
             n == label && continue
             for o in q[n].initial.solids
-                o isa Addition && o.ingredient.name == p.ingredient.name && o.ingredient != p.ingredient &&
-                    _refuse(cmd, "the lot :$n has another ingredient named $(repr(p.ingredient.name))")
+                BrewQuiver._on_solid(_lot_name, o) == name || continue
+                BrewQuiver._on_solid(x -> BrewQuiver._on_solid(y -> _other_ingredient(x, y), p), o) &&
+                    _refuse(cmd, "the lot :$n has another ingredient named \"" * name * "\"")
             end
         end
     end
 end
+# whether the lots `o` and `p` have different ingredients (of concrete types: WebAssembly)
+_other_ingredient(o::Addition, p::Addition)::Bool = o.ingredient != p.ingredient
+_other_ingredient(o, p)::Bool = false
 
 _contents(c::Contents) = c
 _contents(x) = try
@@ -303,17 +308,29 @@ function validate(c::SetIngredient, q::Quiver)
     x = q[c.label].initial
     (iszero(x.liquid) && length(x.solids) == 1 && only(x.solids) isa Addition) ||
         _refuse(c, ":$(c.label) is not a lot of one ingredient")
-    old = only(x.solids).ingredient
-    typeof(old) == typeof(c.ingredient) ||
-        _refuse(c, "a lot of $(lowercase(string(nameof(typeof(old)))))s takes a $(lowercase(string(nameof(typeof(old))))), " *
-                   "not a $(lowercase(string(nameof(typeof(c.ingredient)))))")
+    # (the kinds compared through the closed sets of BrewQuiver, not by a run-time test of
+    # types: WebAssembly)
+    old = BrewQuiver._on_solid(_lot_kind, only(x.solids))
+    new = BrewQuiver._on_ingredient(_kind, c.ingredient)
+    old == new || _refuse(c, "a lot of " * old * "s takes a " * old * ", not a " * new)
     _check_names(c, q, c.label, _with_ingredient(c, x))
 end
 affected(c::SetIngredient, q::Quiver) = [c.label]
 revert_record(c::SetIngredient, q::Quiver) = Inverse(SetInitial(c.label, q[c.label].initial))
 perform!(q::Quiver, c::SetIngredient) = (q[c.label] = _with_ingredient(c, q[c.label].initial); nothing)
-_with_ingredient(c::SetIngredient, x::Contents) =
-    (p = only(x.solids); _lot(Addition(c.ingredient, p.amount; timing = p.timing)))
+# (each solid and its timing of a concrete type: WebAssembly)
+_with_ingredient(c::SetIngredient, x::Contents) = BrewQuiver._on_solid(p -> _readdition(c, p), only(x.solids))
+_readdition(c::SetIngredient, p::Addition) =
+    BrewQuiver._on_timing(t -> _lot(Addition(c.ingredient, p.amount, t)), p.timing)
+_lot_kind(p::Addition)::String = BrewQuiver._on_ingredient(_kind, p.ingredient)
+_lot_kind(p)::String = ""
+_kind(::Fermentable) = "fermentable"
+_kind(::Hop) = "hop"
+_kind(::Culture) = "culture"
+_kind(::Salt) = "salt"
+_kind(::Acid) = "acid"
+_kind(i::AbstractIngredient) = lowercase(string(nameof(typeof(i))))
+_readdition(c::SetIngredient, p) = _refuse(c, ":$(c.label) is not a lot of one ingredient")
 
 # the liquor of a lot of liquor only (water, a salt or an acid dissolved), or a refusal
 function _liquor_lot(c, q, label)

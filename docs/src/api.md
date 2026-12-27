@@ -169,6 +169,9 @@ library
 set_library!
 catalog
 find_ingredient
+ingredient_name
+add_lot!
+set_ingredient!
 STARTER_LIBRARY
 search_ingredients
 fresh_label

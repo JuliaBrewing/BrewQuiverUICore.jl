@@ -41,19 +41,59 @@ the session, and of the lots of its quiver, each taking precedence over the ones
 files of quivers refer to ingredients by name, so a name stands for one ingredient).
 """
 function catalog(s::Session)
-    out = Dict{String, AbstractIngredient}(i.name => i for i in WATER_AGENTS)
-    for n in keys(STARTER_LIBRARY)
-        out[n] = STARTER_LIBRARY[n]
-    end
-    for n in keys(s.library)
-        out[n] = s.library[n]
-    end
-    q = s.quiver
-    for n in nodes(q), p in q[n].initial.solids
-        p isa Addition && (out[p.ingredient.name] = p.ingredient)
+    out = Dict{String, AbstractIngredient}()
+    for n in _catalog_names(s)
+        out[n] = _ingredient(s, n)
     end
     return out
 end
+
+# The catalog without a dictionary of ingredients of an abstract type, which the WebAssembly
+# build can't fill: the names, and the ingredient of a name, looked up in the order of
+# precedence (the lots of the quiver, the library, the starter library, the water agents).
+function _catalog_names(s::Session)::Vector{String}
+    out = String[]
+    seen = Set{String}()
+    add(n::String) = (n in seen || (push!(seen, n); push!(out, n)); nothing)
+    for i in WATER_AGENTS
+        add(_name(i))
+    end
+    for n in keys(STARTER_LIBRARY.ingredients)
+        add(n)
+    end
+    for n in keys(s.library.ingredients)
+        add(n)
+    end
+    q = s.quiver
+    for n in nodes(q), p in q[n].initial.solids
+        l = BrewQuiver._on_solid(_lot_name, p)
+        isempty(l) || add(l)
+    end
+    return out
+end
+_lot_name(p::Addition)::String = _name(p.ingredient)
+_lot_name(p)::String = ""
+
+function _ingredient(s::Session, name::String)::AbstractIngredient
+    q = s.quiver
+    for n in nodes(q), p in q[n].initial.solids
+        i = BrewQuiver._on_solid(x -> _ingredient_named(x, name), p)
+        i === nothing || return i
+    end
+    i = get(s.library.ingredients, name, nothing)
+    i === nothing || return i
+    i = get(STARTER_LIBRARY.ingredients, name, nothing)
+    i === nothing || return i
+    for a in WATER_AGENTS
+        _name(a) == name && return a
+    end
+    _fail(() -> "there is no ingredient named " * _quoted(name))
+end
+_ingredient_named(p::Addition, name::String) = _name(p.ingredient) == name ? p.ingredient : nothing
+_ingredient_named(p, name::String) = nothing
+
+# the name of an ingredient (through the closed set of BrewQuiver: WebAssembly)
+_name(i::AbstractIngredient)::String = BrewQuiver._on_ingredient(x -> x.name, i)
 
 """
     find_ingredient(s::Session, text) -> AbstractIngredient
@@ -62,18 +102,72 @@ The ingredient of the [`catalog`](@ref) of `s` named `text` (ignoring case), or 
 only one whose name contains it. Throws an `ArgumentError` naming the candidates when
 several match, or saying that none does.
 """
-function find_ingredient(s::Session, text::AbstractString)
-    c = catalog(s)
-    t = lowercase(strip(text))
-    isempty(t) && throw(ArgumentError("give the name of an ingredient"))
-    for (n, i) in c
-        lowercase(n) == t && return i
+find_ingredient(s::Session, text::AbstractString) = _ingredient(s, ingredient_name(s, text))
+
+"""
+    ingredient_name(s::Session, text) -> String
+
+The name of the ingredient that [`find_ingredient`](@ref) finds for `text`, with the same
+errors.
+"""
+function ingredient_name(s::Session, text::AbstractString)
+    given = String(strip(text))
+    t = lowercase(given)
+    isempty(t) && _fail(() -> "give the name of an ingredient")
+    found = String[]
+    for n in _catalog_names(s)
+        l = lowercase(n)
+        l == t && return n
+        occursin(t, l) && push!(found, n)
     end
-    found = sort!([n for n in keys(c) if occursin(t, lowercase(n))])
-    length(found) == 1 && return c[only(found)]
-    isempty(found) && throw(ArgumentError("there is no ingredient named $(repr(String(strip(text))))"))
-    throw(ArgumentError("$(repr(String(strip(text)))) could be " *
-                        join((repr(n) for n in first(found, 8)), ", ") * (length(found) > 8 ? ", ..." : "")))
+    sort!(found)
+    length(found) == 1 && return found[1]
+    isempty(found) && _fail(() -> "there is no ingredient named " * _quoted(given))
+    _fail(() -> _quoted(given) * " could be " * join([_quoted(n) for n in first(found, 8)], ", ") *
+                (length(found) > 8 ? ", ..." : ""))
+end
+_quoted(x::String) = "\"" * x * "\""
+
+"""
+    add_lot!(s::Session, text; label = nothing) -> Symbol
+
+Adds a lot of the ingredient that [`find_ingredient`](@ref) finds for `text`, with its
+[`default_amount`](@ref), as a new node labelled `label` (or else [`fresh_label`](@ref) of
+the name of the ingredient): one [`AddNode`](@ref), undone as one. Returns the label.
+"""
+function add_lot!(s::Session, text::AbstractString; label::Union{Nothing, Symbol} = nothing)
+    name = ingredient_name(s, text)
+    l = label === nothing ? fresh_label(s, name) : label
+    i = _ingredient(s, name)
+    BrewQuiver._on_ingredient(x -> apply!(s, AddNode(l, _lot(Addition(x, default_amount(x))), nothing)), i)
+    return l
+end
+
+"""
+    set_ingredient!(s::Session, label, text)
+
+Sets the ingredient of the lot `label` to the one that [`find_ingredient`](@ref) finds for
+`text` (a [`SetIngredient`](@ref)).
+"""
+function set_ingredient!(s::Session, label::Symbol, text::AbstractString)
+    i = find_ingredient(s, text)
+    BrewQuiver._on_ingredient(x -> apply!(s, SetIngredient(label, x)), i)
+    return s
+end
+
+# the runs of letters and digits of `x` (without a regex: WebAssembly)
+function _words(x::AbstractString)
+    words = String[]
+    w = IOBuffer()
+    for c in x
+        if isletter(c) || isdigit(c) || isnumeric(c)
+            write(w, c)
+        elseif position(w) > 0
+            push!(words, String(take!(w)))
+        end
+    end
+    position(w) > 0 && push!(words, String(take!(w)))
+    return words
 end
 
 # ---------------------------------------------------------------------------------------
@@ -88,14 +182,14 @@ if needed (`"Cascade"` gives `:cascade`, then `:cascade_2`, ...; `"Pale ale malt
 `:pale`, then `:pale_ale_malt`, then `:pale_ale_malt_2`). A label that would not start with
 a letter starts with `n_`; an empty one is `:node`.
 """
-function fresh_label(s::Session, base)
+fresh_label(s::Session, base) = fresh_label(s, string(base))
+function fresh_label(s::Session, base::AbstractString)
     q = s.quiver
-    words = [w for w in split(lowercase(string(base)), r"[^\p{L}\p{N}]+") if !isempty(w)]
-    isempty(words) && (words = ["node"])
-    occursin(r"^\p{L}", first(words)) || (words[1] = "n_" * words[1])
-    for l in unique([first(words), join(words, "_")])
-        haskey(q, Symbol(l)) || return Symbol(l)
-    end
+    words = _words(lowercase(base))
+    isempty(words) && push!(words, "node")
+    isletter(first(words[1])) || (words[1] = "n_" * words[1])
+    haskey(q, Symbol(words[1])) || return Symbol(words[1])
+    length(words) > 1 && !haskey(q, Symbol(join(words, "_"))) && return Symbol(join(words, "_"))
     stem = join(words, "_")
     k = 2
     while haskey(q, Symbol(stem, "_", k))

@@ -136,9 +136,23 @@ end
 # a new quiver from a template (by its name), brewed: the original gravity of its chilled wort
 u_template(name::String) = sg_of(node_summary(Session(template(name)), :chilled).original_gravity)
 
+# the catalog: a search, a lot added by name (found, labelled, with its default amount),
+# connected, and its ingredient changed; the number found, the label and the brew
+function u_catalog(json::String)
+    s = session_of(json)
+    found = search_ingredients(s, "pale")
+    l = add_lot!(s, "cascad")
+    apply!(s, Connect(l, :kettle, Transfer(20u"g"; remaining = 15u"minute")))
+    set_ingredient!(s, l, "Saaz")
+    ibu = node_summary(s, :chilled).ibu
+    # (narrowed before `ustrip`: on the `Union{Missing, ...}` itself the WebAssembly build
+    # gives no number)
+    return 1000.0 * length(found) + digest(String(l)) + (ibu isa Missing ? -1.0 : ustrip(ibu))
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template)
+          :u_positions, :u_select, :u_template, :u_catalog)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -159,5 +173,6 @@ const PROBES = [
     (name = "u_inspect", f = u_inspect, types = (String,), args = (SINGLE_BATCH,), js = u_inspect_js, gap = false),
     (name = "u_positions", f = u_positions, types = (String,), args = (SINGLE_BATCH,), js = u_positions_js, gap = false),
     (name = "u_select", f = u_select, types = (String,), args = (SINGLE_BATCH,), js = u_select_js, gap = false),
-    (name = "u_template", f = u_template, types = (String,), args = ("single batch",), js = u_template_js, gap = true),
+    (name = "u_template", f = u_template, types = (String,), args = ("single batch",), js = u_template_js, gap = false),
+    (name = "u_catalog", f = u_catalog, types = (String,), args = (SINGLE_BATCH,), js = u_catalog_js, gap = false),
 ]
