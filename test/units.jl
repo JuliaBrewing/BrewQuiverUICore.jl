@@ -78,3 +78,22 @@
         end
     end
 end
+
+@testset "The choices of units, as data" begin
+    p = UnitPreferences(hop = u"oz", volume = u"gal")
+    cs = unit_choices(p)
+    @test [c.role for c in cs] == collect(keys(UNIT_CHOICES))
+    hop = cs[2]
+    @test hop == UnitChoice(:hop, "hops", ["g", "mg", "kg", "oz", "lb"], 4)
+    @test cs[1].choices[1] == "auto" && cs[1].chosen == 1
+    @test cs[6].role === :volume && cs[6].choices[cs[6].chosen] == "gal"
+    @test with_unit(p, :hop, 1) == UnitPreferences(volume = u"gal")
+    @test with_unit(UnitPreferences(), :temperature, 2) == UnitPreferences(temperature = u"°F")
+    @test_throws ArgumentError with_unit(p, :hop, 6)
+    @test_throws ArgumentError with_unit(p, :hop, 0)
+    @test_throws ArgumentError with_unit(p, :bitterness, 1)
+    s = Session(template("single batch"))
+    set_units!(s, with_unit(units(s), :hop, 4))
+    @test unit_choices(s)[2].chosen == 4
+    @test occursin("oz", node_detail(s, :cascade).amount)
+end

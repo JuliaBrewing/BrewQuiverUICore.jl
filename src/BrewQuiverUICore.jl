@@ -86,7 +86,7 @@ export inventory_rows, consume_stock!, save_library, export_recipes
 export SetModels, MODEL_CHOICES, models_in_use, set_model
 
 # units
-export UNIT_CHOICES, UnitPreferences, with_unit, unit_role, preferred_unit, units, set_units!,
+export UNIT_CHOICES, UnitPreferences, with_unit, UnitChoice, unit_choices, unit_role, preferred_unit, units, set_units!,
     units_path, load_units, save_units, contents_text, amount_role, unit_symbol
 
 include("precompile.jl")      # (last: the workload uses the whole package)

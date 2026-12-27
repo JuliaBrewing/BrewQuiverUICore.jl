@@ -21,6 +21,71 @@ end
 _unit_name(u::Unitful.Units) = unit_symbol(u)
 _unit_name(::Symbol) = "auto"
 
+"""
+    with_unit(p::UnitPreferences, role, index::Int)
+
+The preferences `p` with the choice `index` of `role`, counted in its
+[`UNIT_CHOICES`](@ref) as [`unit_choices`](@ref) lists them (e.g. the choice of a menu).
+"""
+function with_unit(p::UnitPreferences, role::Symbol, i::Int)
+    n = _choice_count(role)
+    n == 0 && _fail(() -> "$(repr(role)) is not a role of units: " * join(keys(UNIT_CHOICES), ", "))
+    1 <= i <= n || _fail(() -> "$role has $n choices of units, not $i")
+    index = copy(p.index)
+    index[role] = i
+    return UnitPreferences(index)
+end
+
+"""
+    UnitChoice
+
+A role of units as a units window shows it (see [`unit_choices`](@ref)): `role` (e.g.
+`:hop`), `label` (e.g. `"hops"`), the texts of its `choices` (e.g. `["g", "mg", "kg", "oz",
+"lb"]`, `"auto"` for the unit by size) and the index of the one `chosen`.
+"""
+struct UnitChoice
+    role::Symbol
+    label::String
+    choices::Vector{String}
+    chosen::Int
+end
+Base.:(==)(a::UnitChoice, b::UnitChoice) =
+    a.role === b.role && a.label == b.label && a.choices == b.choices && a.chosen == b.chosen
+
+# the texts of the choices of each role, and the labels of the roles (concrete data, made
+# once: the WebAssembly build can't print the units)
+const _UNIT_TEXTS = Pair{Symbol, Vector{String}}[r => String[_unit_name(u) for u in cs]
+                                                for (r, cs) in pairs(UNIT_CHOICES)]
+const _ROLE_LABELS = (fermentable = "malts and sugars", hop = "hops", culture = "yeast",
+    agent = "salts and acids", mass = "other masses", volume = "volumes",
+    temperature = "temperatures", gravity = "gravities", color = "colors",
+    absorption = "absorption", rate = "rates")
+const _ROLE_LABEL_LIST = Pair{Symbol, String}[r => String(getfield(_ROLE_LABELS, r)) for r in keys(UNIT_CHOICES)]
+
+function _choice_count(role::Symbol)
+    for (r, texts) in _UNIT_TEXTS
+        r === role && return length(texts)
+    end
+    return 0
+end
+
+"""
+    unit_choices(p::UnitPreferences) -> Vector{UnitChoice}
+    unit_choices(s::Session)
+
+The roles of units with their choices and the one chosen in `p` (or in the
+[`units`](@ref) of `s`), in the order of [`UNIT_CHOICES`](@ref): the data of a units window.
+Change one with [`with_unit`](@ref)`(p, role, index)` and [`set_units!`](@ref).
+"""
+function unit_choices(p::UnitPreferences)
+    out = UnitChoice[]
+    for k in eachindex(_UNIT_TEXTS)
+        r, texts = _UNIT_TEXTS[k]
+        push!(out, UnitChoice(r, _ROLE_LABEL_LIST[k].second, copy(texts), p.index[r]))
+    end
+    return out
+end
+
 # the closed sets of the choices of units: the index of the unit `u` among the choices of
 # `role` (0 if it is not one), and `f(x, unit)` for the choice `i` of `role`, each branch
 # with a unit of its own concrete type (`:auto` for the choice of the unit by the size)
@@ -194,6 +259,7 @@ Shows and reads the quantities of `s` in the units of `p`. Not part of the quive
 its history.
 """
 set_units!(s::Session, p::UnitPreferences) = (s.units = p; s)
+unit_choices(s::Session) = unit_choices(s.units)
 
 """
     units_path()
