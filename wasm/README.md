@@ -38,6 +38,7 @@ table) is compared through a digest of its characters.
 | `u_positions(json)` | the positions of the nodes once stored, from `positions` |
 | `u_select(json)` | a color set with `SetView`, and `select!`, `Add()` and `deselect!` |
 | `u_template(name)` | a new quiver from a `template`, brewed: the original gravity of its chilled wort |
+| `u_catalog(json)` | `search_ingredients`, a lot added by name (`add_lot!`), connected, and its ingredient changed (`set_ingredient!`) |
 
 ## For a frontend in the browser
 

@@ -106,3 +106,23 @@ end
     apply!(s, AddNode(l, hop => default_amount(s, hop)))
     @test amount(s, l) ≈ 25u"g"
 end
+
+@testset "A lot added and its ingredient changed by name" begin
+    s = Session(template("single batch"))
+    @test ingredient_name(s, "  citr ") == "Citra"
+    @test_throws ArgumentError ingredient_name(s, "Mnuich")
+    e = try ingredient_name(s, "a") catch e e end
+    @test e isa ArgumentError && occursin("could be \"", e.msg)
+    n = length(history(s))
+    @test add_lot!(s, "citra") === :citra
+    @test amount(s, :citra) ≈ 25u"g" && length(history(s)) == n + 1
+    @test only(quiver(s)[:citra].initial.solids).ingredient == STARTER_LIBRARY["Citra"]
+    @test add_lot!(s, "Citra") === :citra_2
+    @test add_lot!(s, "gypsum"; label = :salt) === :salt && amount(s, :salt) ≈ 1u"g"
+    set_ingredient!(s, :citra, "Saaz")
+    @test only(quiver(s)[:citra].initial.solids).ingredient == STARTER_LIBRARY["Saaz"]
+    @test amount(s, :citra) ≈ 25u"g"
+    @test_throws CommandError set_ingredient!(s, :citra, "US-05")   # a hop's lot takes a hop
+    undo!(s)
+    @test only(quiver(s)[:citra].initial.solids).ingredient == STARTER_LIBRARY["Citra"]
+end

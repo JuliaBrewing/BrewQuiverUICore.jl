@@ -89,8 +89,8 @@ is typed, and for lists of ingredients to choose from.
 """
 function search_ingredients(s::Session, text::AbstractString = ""; role = nothing)
     found = Tuple{Int, String}[]
-    for (name, i) in catalog(s)
-        role === nothing || unit_role(i) === role || continue
+    for name in _catalog_names(s)
+        role === nothing || BrewQuiver._on_ingredient(unit_role, _ingredient(s, name)) === role || continue
         r = _match_rank(name, text)
         r === nothing || push!(found, (r, name))
     end

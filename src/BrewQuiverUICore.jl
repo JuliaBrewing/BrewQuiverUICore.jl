@@ -75,7 +75,8 @@ export layout, layout!, positions, crossings
 
 # ingredients
 export WATER_AGENTS, STARTER_LIBRARY, library, set_library!, catalog, find_ingredient,
-    search_ingredients, TEMPLATES, template, fresh_label, default_amount, parse_as
+    search_ingredients, ingredient_name, add_lot!, set_ingredient!, TEMPLATES, template, fresh_label,
+    default_amount, parse_as
 
 # styles
 export Style, BJCP_STYLES, search_styles, find_style, StyleMeasure, StyleCheck, style_check

@@ -133,6 +133,17 @@ apply!(s, Connect(:gypsum => :mash))
 format(profile(result(s)[:mash]).sulfate)
 ```
 
+[`add_lot!`](@ref) does it in one step: it finds the ingredient, labels the new lot with
+[`fresh_label`](@ref) and gives it the [`default_amount`](@ref). [`set_ingredient!`](@ref)
+changes the ingredient of a lot by name. Both take only text, which suits a frontend (and
+the WebAssembly build, where an ingredient of an abstract type can't be passed around).
+
+```@example edit
+l = add_lot!(s, "citra")
+set_ingredient!(s, l, "Saaz")
+node_detail(s, l).ingredient
+```
+
 ## Models, inventory and export
 
 The models of BrewingFormulas a session brews with are changed by a command, so that the

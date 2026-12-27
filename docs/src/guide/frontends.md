@@ -28,7 +28,7 @@ keeps it, and removed items leave it.
 | a form of several fields | apply them in a [`transaction`](@ref) |
 | dragging a node | [`begin_transaction!`](@ref), a [`MoveNode`](@ref) per frame, [`commit!`](@ref) on release, [`abort!`](@ref) on Escape |
 | "arrange" | [`layout!`](@ref) |
-| adding a lot | a picker over [`catalog`](@ref), or [`find_ingredient`](@ref) on what is typed, then [`AddNode`](@ref) |
+| adding a lot | a picker over [`search_ingredients`](@ref), then [`add_lot!`](@ref) with the name chosen; [`set_ingredient!`](@ref) to change it |
 | a refused edit | show the message of the [`CommandError`](@ref): the session is unchanged |
 | quitting, opening | ask when [`isdirty`](@ref) |
 

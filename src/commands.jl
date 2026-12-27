@@ -189,16 +189,21 @@ end
 # the files of quivers refer to ingredients by name: two different ones cannot share a name
 function _check_names(cmd, q, label, c::Contents)
     for p in c.solids
-        p isa Addition || continue
+        name = BrewQuiver._on_solid(_lot_name, p)
+        isempty(name) && continue
         for n in nodes(q)
             n == label && continue
             for o in q[n].initial.solids
-                o isa Addition && o.ingredient.name == p.ingredient.name && o.ingredient != p.ingredient &&
-                    _refuse(cmd, "the lot :$n has another ingredient named $(repr(p.ingredient.name))")
+                BrewQuiver._on_solid(_lot_name, o) == name || continue
+                BrewQuiver._on_solid(x -> BrewQuiver._on_solid(y -> _other_ingredient(x, y), p), o) &&
+                    _refuse(cmd, "the lot :$n has another ingredient named \"" * name * "\"")
             end
         end
     end
 end
+# whether the lots `o` and `p` have different ingredients (of concrete types: WebAssembly)
+_other_ingredient(o::Addition, p::Addition)::Bool = o.ingredient != p.ingredient
+_other_ingredient(o, p)::Bool = false
 
 _contents(c::Contents) = c
 _contents(x) = try
@@ -312,8 +317,11 @@ end
 affected(c::SetIngredient, q::Quiver) = [c.label]
 revert_record(c::SetIngredient, q::Quiver) = Inverse(SetInitial(c.label, q[c.label].initial))
 perform!(q::Quiver, c::SetIngredient) = (q[c.label] = _with_ingredient(c, q[c.label].initial); nothing)
-_with_ingredient(c::SetIngredient, x::Contents) =
-    (p = only(x.solids); _lot(Addition(c.ingredient, p.amount; timing = p.timing)))
+# (each solid and its timing of a concrete type: WebAssembly)
+_with_ingredient(c::SetIngredient, x::Contents) = BrewQuiver._on_solid(p -> _readdition(c, p), only(x.solids))
+_readdition(c::SetIngredient, p::Addition) =
+    BrewQuiver._on_timing(t -> _lot(Addition(c.ingredient, p.amount, t)), p.timing)
+_readdition(c::SetIngredient, p) = _refuse(c, ":$(c.label) is not a lot of one ingredient")
 
 # the liquor of a lot of liquor only (water, a salt or an acid dissolved), or a refusal
 function _liquor_lot(c, q, label)
