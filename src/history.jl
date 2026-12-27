@@ -229,7 +229,7 @@ function commit!(s::Session)
     h.transaction = nothing
     isempty(t.steps) && return s
     _push!(h, HistoryEntry(_new_id!(h), t.description, t.steps, t.selection_before,
-                           copy(s.selection), nothing, h.clock()))
+                           copy(s.selection), nothing, _now(h)))
     h.barrier = true
     return s
 end
