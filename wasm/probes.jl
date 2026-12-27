@@ -150,9 +150,30 @@ function u_catalog(json::String)
     return 1000.0 * length(found) + digest(String(l)) + (ibu isa Missing ? -1.0 : ustrip(ibu))
 end
 
+# the units window: a unit chosen by its index, the choices as data, and an amount shown in it
+function u_units(json::String)
+    s = session_of(json)
+    set_units!(s, with_unit(units(s), :hop, 4))
+    cs = unit_choices(s)
+    hop = cs[2]
+    return 100.0 * length(cs) + 10.0 * hop.chosen + digest(hop.choices[hop.chosen]) +
+           digest(node_detail(s, :cascade).amount)
+end
+
+# the solver: the grain bill scaled for an original gravity given by the names of its measure
+# and unit (as a solver window gives them), and the solution as data
+function u_solve(json::String)
+    s = session_of(json)
+    sol = apply!(s, Solve(Target[Target(:chilled, "gravity", 13.0, "plato")], Amount(:pale, :crystal)))
+    r = solution_rows(s, sol)
+    t = r.targets[1]
+    return (r.converged ? 1000.0 : 0.0) + digest(r.parameters[1].name * r.parameters[1].text) +
+           digest(t.quantity * t.goal * t.reached) + digest(node_detail(s, :pale).amount)
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -175,4 +196,6 @@ const PROBES = [
     (name = "u_select", f = u_select, types = (String,), args = (SINGLE_BATCH,), js = u_select_js, gap = false),
     (name = "u_template", f = u_template, types = (String,), args = ("single batch",), js = u_template_js, gap = false),
     (name = "u_catalog", f = u_catalog, types = (String,), args = (SINGLE_BATCH,), js = u_catalog_js, gap = false),
+    (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = false),
+    (name = "u_solve", f = u_solve, types = (String,), args = (SINGLE_BATCH,), js = u_solve_js, gap = false),
 ]

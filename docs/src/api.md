@@ -150,6 +150,9 @@ edit_amount!
 timeline_rows
 vessel_bookings
 solution_rows
+SolutionRows
+SolvedParameter
+SolvedTarget
 ```
 
 ## Layout
@@ -216,6 +219,8 @@ set_model
 UNIT_CHOICES
 UnitPreferences
 with_unit
+UnitChoice
+unit_choices
 unit_role
 preferred_unit
 units

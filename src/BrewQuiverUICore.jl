@@ -68,7 +68,7 @@ export NodeSummary, node_summary, node_summaries, RESULT_COLUMNS, node_color, ve
     results_table, ArrowSummary, ArrowParameter, arrow_summary, arrow_summaries, FieldSpec, fields,
     solid_rows, liquor_rows, mineral_rows, node_detail, NodeDetail, ContentsDetail, ContentRow,
     contents_detail, ArrowField, arrow_fields, edit_arrow_field!, edit_amount!, timeline_rows, vessel_bookings,
-    solution_rows
+    solution_rows, SolutionRows, SolvedParameter, SolvedTarget
 
 # layout
 export layout, layout!, positions, crossings
@@ -86,7 +86,7 @@ export inventory_rows, consume_stock!, save_library, export_recipes
 export SetModels, MODEL_CHOICES, models_in_use, set_model
 
 # units
-export UNIT_CHOICES, UnitPreferences, with_unit, unit_role, preferred_unit, units, set_units!,
+export UNIT_CHOICES, UnitPreferences, with_unit, UnitChoice, unit_choices, unit_role, preferred_unit, units, set_units!,
     units_path, load_units, save_units, contents_text, amount_role, unit_symbol
 
 include("precompile.jl")      # (last: the workload uses the whole package)

@@ -162,6 +162,14 @@ sol = apply!(s, Solve(:fermentor => gravity => 1.050u"sg", Amount(:pale, :crysta
 [(t.node, t.quantity, format(t.goal), format(t.reached)) for t in solution_rows(sol).targets]
 ```
 
+With the session, [`solution_rows`](@ref)`(s, sol)` gives the same as concrete data with
+texts ([`SolutionRows`](@ref)), which the WebAssembly build can make:
+
+```@example views
+r = solution_rows(s, sol)
+([(p.name, p.text) for p in r.parameters], [(t.quantity, t.goal, t.reached) for t in r.targets])
+```
+
 ## Layout
 
 [`layout`](@ref) places each node in the layer of its longest path from a source (a lot

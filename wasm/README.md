@@ -39,6 +39,8 @@ table) is compared through a digest of its characters.
 | `u_select(json)` | a color set with `SetView`, and `select!`, `Add()` and `deselect!` |
 | `u_template(name)` | a new quiver from a `template`, brewed: the original gravity of its chilled wort |
 | `u_catalog(json)` | `search_ingredients`, a lot added by name (`add_lot!`), connected, and its ingredient changed (`set_ingredient!`) |
+| `u_units(json)` | a unit chosen by its index (`with_unit`), the choices as data (`unit_choices`), and an amount shown in it |
+| `u_solve(json)` | `Solve` for an original gravity given by names, and `solution_rows(s, sol)` |
 
 ## For a frontend in the browser
 
