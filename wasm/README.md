@@ -42,6 +42,7 @@ table) is compared through a digest of its characters.
 | `u_units(json)` | a unit chosen by its index (`with_unit`), the choices as data (`unit_choices`), and an amount shown in it |
 | `u_solve(json)` | `Solve` for an original gravity given by names, and `solution_rows(s, sol)` |
 | `u_save(json)` | a lot of gypsum added and connected, the quiver written with `quiver_text` and opened again |
+| `u_choose(json)` | models chosen by index (`set_model`), brewed with two different sets, solved with them, and undone |
 | `u_saved(json)` | the saved marker of a session whose text the frontend saves: `mark_saved!`, then an edit, then undone |
 | `u_models(json)` | the data of the models window (`model_choices`): the labels, the names of the choices and the one in use |
 
@@ -59,10 +60,13 @@ table) is compared through a digest of its characters.
   value of an engine type passes through the frontend.
 - Narrow a value of the view data that may be `missing` (`Union{Missing, Q}`) to its concrete
   type before using it (`x isa Q ? ustrip(x) : NaN`): `ustrip` on the union fails.
+- Choose models by their index in `model_choices` (`set_model(s, kind, i)`), as a models
+  window does: the session keeps BrewQuiver's `Models`, one type whatever the models in it,
+  so the brew with any of them is compiled once. A model read from a `Models` has an
+  abstract type: pass it to a formula through BrewQuiver's closed sets of models
+  (`_on_gravity`, `_on_color`, ...), as `src/views.jl` does.
 - What differs from the native build, by the extension
   `ext/BrewQuiverUICoreWasmTargetExt.jl`:
-  - the brew uses the default models (`SetModels` stays native: each choice of models would
-    compile the brew again);
   - the warnings of the engine are silenced (BrewQuiver's own build silences them), so the
     warnings are those of UICore (vessels overfilled), not those of the mash pH;
   - an error caught has no text of its own (a refused command says "not valid");

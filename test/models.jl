@@ -17,20 +17,22 @@ uptodate_with(s) = isbrewed(s) && same_brew(result(s), brew(quiver(s); models = 
     @test describe(cmd) == "Use the models bitterness Rager"
     @test describe(SetModels((;))) == "Use the default models"
     apply!(s, cmd)
-    @test models(s) == (bitterness = Rager(),) && models_in_use(s).bitterness == Rager()
+    @test models(s) == Models(bitterness = Rager()) && models_in_use(s).bitterness == Rager()
     @test result(s).models.bitterness == Rager() && uptodate_with(s)
     @test !(ibu(result(s)[:wort]) ≈ ibu(res[:wort])) && :wort in changed(s)
     @test state(s) == doc                                   # the quiver is the same
     apply!(s, set_model(s, :color, Daniels()))
-    @test models(s) == (bitterness = Rager(), color = Daniels())
+    @test models(s) == Models(bitterness = Rager(), color = Daniels())
+    @test describe(SetModels(models(s))) == "Use the models bitterness Rager, color Daniels"
     undo!(s); undo!(s)
-    @test models(s) == (;) && same_brew(result(s), res) && selection(s) == [NodeRef(:wort)]
+    @test models(s) == Models() && same_brew(result(s), res) && selection(s) == [NodeRef(:wort)]
     redo!(s)
-    @test models(s) == (bitterness = Rager(),)
-    @test_throws CommandError apply!(s, SetModels((bitterness = Morey(),)))
-    @test_throws CommandError apply!(s, SetModels((sweetness = Rager(),)))
+    @test models(s) == Models(bitterness = Rager())
+    @test_throws ArgumentError SetModels((bitterness = Morey(),))   # not a command at all
+    @test_throws ArgumentError SetModels((sweetness = Rager(),))
+    @test_throws ArgumentError set_model(s, :bitterness, Morey())
     @test_throws ArgumentError revert_record(cmd, quiver(s))
-    @test models(s) == (bitterness = Rager(),)
+    @test models(s) == Models(bitterness = Rager())
 end
 
 @testset "The models window" begin

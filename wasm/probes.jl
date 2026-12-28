@@ -199,7 +199,7 @@ function u_saved(json::String)
 end
 
 # the models window: its data, the label and the names of the choices of each kind and the
-# index of the one in use (this build brews with the default models, so it is always theirs)
+# index of the one in use
 function u_models(json::String)
     s = session_of(json)
     d = 0.0
@@ -212,9 +212,32 @@ function u_models(json::String)
     return d
 end
 
+# models chosen by their index, as a models window does, and brewed: Rager, Daniels and
+# SugarGravity, then Mosher and SimpleABV with them, the bitterness, color and alcohol of the
+# chilled wort and of the beer with each set; then solved with those models; and undone
+function u_choose(json::String)
+    s = session_of(json)
+    x = 0.0
+    apply!(s, set_model(s, :bitterness, 2))
+    apply!(s, set_model(s, :color, 2))
+    apply!(s, set_model(s, :gravity, 2))
+    n = node_summary(s, :chilled)
+    x += ustrip(n.ibu isa Missing ? 0.0u"IBU" : n.ibu) + digest(n.color)
+    apply!(s, set_model(s, :color, 3))
+    apply!(s, set_model(s, :abv, 2))
+    b = node_summary(s, :beer)
+    x += digest(b.color) + (b.abv isa Missing ? 0.0 : ustrip(b.abv))
+    sol = apply!(s, Solve(Target[Target(:chilled, "gravity", 13.0, "plato")], Amount(:pale, :crystal)))
+    x += digest(solution_rows(s, sol).targets[1].reached)
+    for _ in 1:6
+        undo!(s)
+    end
+    return x + 10.0 * sum(c.chosen for c in model_choices(s))
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -240,6 +263,7 @@ const PROBES = [
     (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = false),
     (name = "u_solve", f = u_solve, types = (String,), args = (SINGLE_BATCH,), js = u_solve_js, gap = false),
     (name = "u_save", f = u_save, types = (String,), args = (SINGLE_BATCH,), js = u_save_js, gap = false),
+    (name = "u_choose", f = u_choose, types = (String,), args = (SINGLE_BATCH,), js = u_choose_js, gap = true),
     (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
     (name = "u_models", f = u_models, types = (String,), args = (SINGLE_BATCH,), js = u_models_js, gap = false),
 ]

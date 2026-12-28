@@ -110,11 +110,15 @@ function _results(s::Session, label::Symbol)
     c = _res(s)[label]
     ph = first(_mash_ph(c))
     iszero(mass(c.liquid)) && return _Results(missing, missing, missing, missing, missing, missing, missing, missing, ph)
+    # (each model through the closed sets of BrewQuiver: WebAssembly)
     m = _models(s)
-    eq = m.gravity
-    return _Results(_in(_L, volume(c; eq)), _in(_SG, gravity(c; eq)), _in(_SG, original_gravity(c; eq)),
-                    _in(_PCT, abv(m.abv, c; eq)), _in(_IBU, ibu(c; eq)), _in(_SRM, srm(m.color, c; eq)),
-                    _in(_DEGC, temperature(liquid(c))), _in(_VOLS, carbonation(c; eq)), ph)
+    v, g, og, i, co2 = BrewQuiver._on_gravity(m.gravity) do eq
+        (_in(_L, volume(c; eq)), _in(_SG, gravity(c; eq)), _in(_SG, original_gravity(c; eq)),
+         _in(_IBU, ibu(c; eq)), _in(_VOLS, carbonation(c; eq)))
+    end
+    a = BrewQuiver._on_gravity(eq -> BrewQuiver._on_abv(x -> _in(_PCT, abv(x, c; eq)), m.abv), m.gravity)
+    col = BrewQuiver._on_gravity(eq -> BrewQuiver._on_color(x -> _in(_SRM, srm(x, c; eq)), m.color), m.gravity)
+    return _Results(v, g, og, a, i, col, _in(_DEGC, temperature(liquid(c))), co2, ph)
 end
 
 # whether a solid is a grain to mash (solids are read through BrewQuiver's closed set of
@@ -157,7 +161,8 @@ function node_color(s::Session, label::Symbol)
         x = _res(s)[label]
         l = x.liquid
         (iszero(l.extract) && iszero(l.alcohol)) ||
-            return srm_hex(srm(_models(s).color, x; eq = _models(s).gravity))
+            return BrewQuiver._on_gravity(eq -> BrewQuiver._on_color(m -> srm_hex(srm(m, x; eq)), _models(s).color),
+                                          _models(s).gravity)
     end
     i = s.quiver[label].initial
     (iszero(i.liquid) && length(i.solids) == 1) || return nothing
@@ -287,7 +292,8 @@ function arrow_summary(s::Session, src::Symbol, dst::Symbol, i::Integer = 1)
         moved, released = ar.moved, ar.released
     end
     return ArrowSummary(src, dst, i, kind, params, dur,
-                        moved === missing ? missing : _in(_L, volume(moved; eq = _models(s).gravity)),
+                        moved === missing ? missing :
+                            BrewQuiver._on_gravity(eq -> _in(_L, volume(moved; eq)), _models(s).gravity),
                         moved === missing ? missing : _in(_KG, total_mass(moved)),
                         released === missing ? missing : _in(_KG, released.water),
                         released === missing ? missing : _in(_KG, released.co2),

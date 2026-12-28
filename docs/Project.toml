@@ -9,7 +9,7 @@ UnitfulBrewing = "0971afc3-6d60-4b49-b3a1-be0ef054b0bb"
 
 [sources]
 BeerJSON = {rev = "v0.0.2", url = "https://github.com/JuliaBrewing/BeerJSON.jl"}
-BrewQuiver = {rev = "v0.0.18", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
+BrewQuiver = {rev = "v0.0.19", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
 BrewQuiverUICore = {path = ".."}
 BrewingFormulas = {rev = "v0.2.0", url = "https://github.com/JuliaBrewing/BrewingFormulas.jl"}
 UnitfulBrewing = {rev = "v0.2.0", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}

@@ -25,7 +25,7 @@ See also [`open_session`](@ref), [`import_recipe`](@ref), [`save!`](@ref).
 mutable struct Session{H <: History}
     quiver::QuiverType
     path::Union{Nothing, String}
-    models::NamedTuple
+    models::Models
     result::Union{Nothing, BrewResult}      # (read through `_res`)
     status::Union{Brewed, BrewFailed}
     changed::Set{Symbol}
@@ -39,9 +39,9 @@ mutable struct Session{H <: History}
 end
 
 function Session(q::Quiver; path::Union{Nothing, AbstractString} = nothing,
-                 models::NamedTuple = (;), notes = BrewWarning[], history::History = History(),
+                 models = (;), notes = BrewWarning[], history::History = History(),
                  library::Library = Library(), units::UnitPreferences = UnitPreferences())
-    s = Session{typeof(history)}(q, path === nothing ? nothing : String(path), models, nothing,
+    s = Session{typeof(history)}(q, path === nothing ? nothing : String(path), Models(models), nothing,
                 BrewFailed("not brewed yet"), Set{Symbol}(), BrewWarning[],
                 collect(BrewWarning, notes), ItemRef[], history, library, units)
     path === nothing || _mark_saved!(history)
@@ -66,9 +66,10 @@ The path of the file of the session, or `nothing` if it was never saved.
 filepath(s::Session) = s.path
 
 """
-    models(s::Session)
+    models(s::Session) -> Models
 
-The models of BrewingFormulas the session brews with (overriding `DEFAULT_MODELS`).
+The models of BrewingFormulas the session brews with, a `Models` of BrewQuiver (its fields
+`gravity`, `bitterness`, `color`, `abv` and `refractometer`).
 """
 models(s::Session) = s.models
 
@@ -116,8 +117,8 @@ _copy(r::BrewResult) = BrewResult(copy(r.nodes), copy(r.arrows), copy(r.order), 
 
 # the brew of `q` after a change of the nodes `from`, given the previous brew `prev`; it
 # throws if `q` does not brew
-_brew(q::Quiver, models::NamedTuple, prev, ::AllNodes) = brew(q; models)
-function _brew(q::Quiver, models::NamedTuple, prev, from)
+_brew(q::Quiver, models::Models, prev, ::AllNodes) = brew(q; models)
+function _brew(q::Quiver, models::Models, prev, from)
     from = [n for n in from if haskey(q, n)]
     if prev !== nothing && !isempty(from)
         try
@@ -193,7 +194,8 @@ function _brew_warnings(res::BrewResult, q::Quiver)
         cap = e.capacity
         cap === nothing && continue
         c = res[n]
-        vol = uconvert(u"L", BrewQuiver.mash_volume(volume(c; eq = res.models.gravity), BrewQuiver.grist(c)))
+        vol = uconvert(u"L", BrewQuiver.mash_volume(
+            BrewQuiver._on_gravity(eq -> volume(c; eq), res.models.gravity), BrewQuiver.grist(c)))
         vol > cap || continue
         push!(out, BrewWarning(n, format(vol; unit = u"L", digits = 2) * " exceed the capacity of " *
                                   format(cap; unit = u"L", digits = 2) * " of the " * String(v)))
@@ -250,7 +252,7 @@ end
 
 A session of the quiver saved at `path` (see `writejson` of BrewQuiver).
 """
-open_session(path::AbstractString; models::NamedTuple = (;), history::History = History(),
+open_session(path::AbstractString; models = (;), history::History = History(),
              library::Library = Library()) =
     Session(readjson(Quiver, path); path, models, history, library)
 
@@ -272,7 +274,7 @@ records of the recipe there, and becomes the [`library`](@ref) of the session. W
 import warns about is kept in the [`warnings`](@ref) of the session.
 """
 function import_recipe(path::AbstractString, which::Union{Integer, AbstractString} = 1;
-                       models::NamedTuple = (;), library::Union{Nothing, Library} = nothing, kwargs...)
+                       models = (;), library::Union{Nothing, Library} = nothing, kwargs...)
     rs = something(readjson(BeerJSONParser, path).beerjson.recipes, [])
     r = _pick(rs, which, path)
     q, messages = collecting(() -> library === nothing ? Quiver(r; kwargs...) : Quiver(r; library, kwargs...))
