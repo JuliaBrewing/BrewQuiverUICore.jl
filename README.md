@@ -34,6 +34,7 @@ warnings(s, :kettle)                          # e.g. the vessel is overfilled
 select!(s, NodeRef(:kettle))                  # or ArrowRef(:hops => :kettle, 2)
 select!(s, Add(), NodeRef(:wort))             # add to the selection
 save!(s)                                      # or save!(s, path)
+quiver_text(s)                                # the text of that file, where there are none
 ```
 
 - After an edit, the brew is updated with `rebrew!` from the earliest affected nodes,

@@ -294,11 +294,12 @@ end
     save!(s::Session, path = filepath(s))
 
 Saves the quiver of `s` at `path` (with the values computed by its brew, for other readers
-of the file), which becomes the path of the session.
+of the file), which becomes the path of the session. It writes what [`quiver_text`](@ref)
+gives.
 """
 function save!(s::Session, path::Union{Nothing, AbstractString} = s.path)
     path === nothing && throw(ArgumentError("the session has no file yet: give a path"))
-    writejson(path, s.quiver; results = isbrewed(s) ? _res(s) : nothing)
+    open(io -> write(io, quiver_text(s)), path, "w")
     s.path = String(path)
     _mark_saved!(s.history)
     return s
