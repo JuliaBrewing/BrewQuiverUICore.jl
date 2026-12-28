@@ -12,6 +12,14 @@ WasmTarget.@wasm_overlay UI.models_in_use(s::UI.Session) = BrewQuiver.DEFAULT_MO
 WasmTarget.@wasm_overlay UI._res(s::UI.Session) =
     s.result::BrewQuiver.BrewResult{typeof(BrewQuiver.DEFAULT_MODELS)}
 
+# so the models window (`model_choices`) shows the default models here, and the command that
+# would change them is refused rather than taken and then ignored by the brew
+const OTHER_MODELS = "not in the web version, which brews with the default models"
+WasmTarget.@wasm_overlay UI.validate(c::UI.SetModels, q::BrewQuiver.Quiver) =
+    throw(UI.CommandError("Use other models", OTHER_MODELS))
+WasmTarget.@wasm_overlay UI.set_model(s::UI.Session, kind::Symbol, i::Int) =
+    throw(UI.CommandError("Use other models", OTHER_MODELS))
+
 # the warnings of the engine go through logging natively, which this build can't compile;
 # the engine silences them in this build
 WasmTarget.@wasm_overlay UI.collecting(f) = (f(), String[])

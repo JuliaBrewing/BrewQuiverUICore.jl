@@ -213,6 +213,8 @@ SetModels
 MODEL_CHOICES
 models_in_use
 set_model
+ModelChoice
+model_choices
 ```
 
 ## Units

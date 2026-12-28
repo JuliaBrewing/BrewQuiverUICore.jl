@@ -198,9 +198,23 @@ function u_saved(json::String)
     return 100.0 * marked + 10.0 * edited + (isdirty(s) ? 1.0 : 0.0)
 end
 
+# the models window: its data, the label and the names of the choices of each kind and the
+# index of the one in use (this build brews with the default models, so it is always theirs)
+function u_models(json::String)
+    s = session_of(json)
+    d = 0.0
+    for c in model_choices(s)
+        d += digest(c.label) + 1000.0 * c.chosen
+        for t in c.choices
+            d += digest(t)
+        end
+    end
+    return d
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -227,4 +241,5 @@ const PROBES = [
     (name = "u_solve", f = u_solve, types = (String,), args = (SINGLE_BATCH,), js = u_solve_js, gap = false),
     (name = "u_save", f = u_save, types = (String,), args = (SINGLE_BATCH,), js = u_save_js, gap = false),
     (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
+    (name = "u_models", f = u_models, types = (String,), args = (SINGLE_BATCH,), js = u_models_js, gap = false),
 ]
