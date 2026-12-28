@@ -60,7 +60,7 @@ export SetInitial, SetAmount, SetIngredient, SetTemperature, SetWaterProfile, Se
 
 # history
 export History, undo!, redo!, canundo, canredo, undo_description, redo_description, history,
-    isdirty, mergekey, begin_transaction!, commit!, abort!, transaction, intransaction
+    isdirty, mark_saved!, mergekey, begin_transaction!, commit!, abort!, transaction, intransaction
 
 # view data
 export format, display_digits, display_unit, parse_value, input_unit

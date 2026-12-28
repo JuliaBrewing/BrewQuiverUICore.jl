@@ -31,7 +31,7 @@ keeps it, and removed items leave it.
 | adding a lot | a picker over [`search_ingredients`](@ref), then [`add_lot!`](@ref) with the name chosen; [`set_ingredient!`](@ref) to change it |
 | a refused edit | show the message of the [`CommandError`](@ref): the session is unchanged |
 | quitting, opening | ask when [`isdirty`](@ref) |
-| saving where there are no files (a browser) | [`quiver_text`](@ref) for the text of the file, for the page to hand to the user |
+| saving where there are no files (a browser) | [`quiver_text`](@ref) for the text of the file, for the page to hand to the user, then [`mark_saved!`](@ref) |
 
 ## Data of the frontend
 

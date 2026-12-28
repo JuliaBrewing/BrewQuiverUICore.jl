@@ -183,9 +183,24 @@ function u_save(json::String)
     return digest(text) + ustrip(u"mg/L", profile(result(s2)[:mash]).sulfate)
 end
 
+# the saved marker where the frontend saves the text itself: a session edited and its text
+# taken, marked saved, edited again and undone; 1 for dirty and 0 for clean at the three
+# moments, as the digits of the result (10, for clean, dirty, clean again)
+function u_saved(json::String)
+    s = session_of(json)
+    apply!(s, SetAmount(:pale, 4.7u"kg"))
+    quiver_text(s)
+    mark_saved!(s)
+    marked = isdirty(s) ? 1.0 : 0.0
+    apply!(s, SetAmount(:pale, 4.8u"kg"))
+    edited = isdirty(s) ? 1.0 : 0.0
+    undo!(s)
+    return 100.0 * marked + 10.0 * edited + (isdirty(s) ? 1.0 : 0.0)
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -211,4 +226,5 @@ const PROBES = [
     (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = false),
     (name = "u_solve", f = u_solve, types = (String,), args = (SINGLE_BATCH,), js = u_solve_js, gap = false),
     (name = "u_save", f = u_save, types = (String,), args = (SINGLE_BATCH,), js = u_save_js, gap = false),
+    (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
 ]
