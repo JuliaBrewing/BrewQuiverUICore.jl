@@ -299,6 +299,16 @@ isdirty(s::Session) = s.history.saved === nothing || s.history.saved != _state(s
 _mark_saved!(h::History) = (h.saved = _state(h); h.barrier = true; h)
 
 """
+    mark_saved!(s::Session)
+
+Marks `s` saved as it is, so that it is no longer [`isdirty`](@ref) until it is edited
+again, and the next edit starts a step of its own. [`save!`](@ref) does this itself; call it
+where the frontend saves the quiver, from the text of [`quiver_text`](@ref), as a page does
+once the user has taken the file.
+"""
+mark_saved!(s::Session) = (_mark_saved!(s.history); s)
+
+"""
     history(s::Session)
 
 The steps of the history of `s`, oldest first, as NamedTuples `(description, done, saved)`:

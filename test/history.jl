@@ -271,6 +271,18 @@ amount(s, label) = only(solids(quiver(s)[label].initial)).amount
         # never saved: dirty
         @test isdirty(Session(single_batch()))
         @test isdirty(import_recipe(joinpath(DATA, "RRSummerBitter.json")))
+
+        # a frontend that saves the text itself says so with `mark_saved!`
+        s = Session(single_batch())
+        apply!(s, SetAmount(:pale, 4.9u"kg"))
+        quiver_text(s)
+        @test isdirty(s)                                   # taking the text is not saving
+        @test mark_saved!(s) === s
+        @test !isdirty(s) && history(s)[end].saved
+        apply!(s, SetAmount(:pale, 5.0u"kg"))              # a step of its own, after the mark
+        @test isdirty(s)
+        undo!(s)
+        @test !isdirty(s)                                  # back to the state marked saved
     end
 
     @testset "Bounded history" begin

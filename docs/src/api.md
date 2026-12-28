@@ -106,6 +106,7 @@ undo_description
 redo_description
 history
 isdirty
+mark_saved!
 mergekey
 begin_transaction!
 commit!

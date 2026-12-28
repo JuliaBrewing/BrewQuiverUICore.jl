@@ -42,6 +42,7 @@ table) is compared through a digest of its characters.
 | `u_units(json)` | a unit chosen by its index (`with_unit`), the choices as data (`unit_choices`), and an amount shown in it |
 | `u_solve(json)` | `Solve` for an original gravity given by names, and `solution_rows(s, sol)` |
 | `u_save(json)` | a lot of gypsum added and connected, the quiver written with `quiver_text` and opened again |
+| `u_saved(json)` | the saved marker of a session whose text the frontend saves: `mark_saved!`, then an edit, then undone |
 
 ## For a frontend in the browser
 

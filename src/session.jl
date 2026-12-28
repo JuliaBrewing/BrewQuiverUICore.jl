@@ -301,7 +301,7 @@ function save!(s::Session, path::Union{Nothing, AbstractString} = s.path)
     path === nothing && throw(ArgumentError("the session has no file yet: give a path"))
     open(io -> write(io, quiver_text(s)), path, "w")
     s.path = String(path)
-    _mark_saved!(s.history)
+    mark_saved!(s)
     return s
 end
 
