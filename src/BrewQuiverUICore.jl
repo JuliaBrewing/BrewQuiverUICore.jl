@@ -37,6 +37,7 @@ include("models.jl")
 include("inventory.jl")
 include("units.jl")
 include("inspect.jl")
+include("refractometer.jl")
 
 # brew state
 export AbstractBrewStatus, Brewed, BrewFailed, isbrewed, BrewWarning
@@ -84,6 +85,7 @@ export inventory_rows, consume_stock!, save_library, export_recipes
 
 # models
 export SetModels, MODEL_CHOICES, models_in_use, set_model, ModelChoice, model_choices
+export refractometer, RefractometerResult, refractometer_gravity, refractometer_final_gravity
 
 # units
 export UNIT_CHOICES, UnitPreferences, with_unit, UnitChoice, unit_choices, unit_role, preferred_unit, units, set_units!,

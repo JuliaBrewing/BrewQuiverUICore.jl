@@ -5,14 +5,17 @@
 
 The models of BrewingFormulas a session can brew with, by kind, the first being the
 default (see `DEFAULT_MODELS`): `bitterness` (Tinseth, Rager), `color` (Morey, Daniels,
-Mosher, Druey-Daniels, Druey-Noonan), `abv` (Balling, simple) and `gravity` (the
-equivalence between sugar content and specific gravity).
+Mosher, Druey-Daniels, Druey-Noonan), `abv` (Balling, simple), `gravity` (the
+equivalence between sugar content and specific gravity) and `refractometer` (Terrill's
+cubic and linear fits, for the final gravity from refractometer readings: see
+[`refractometer`](@ref)).
 """
 const MODEL_CHOICES = (
     bitterness = Any[Tinseth(), Rager()],
     color = Any[Morey(), Daniels(), Mosher(), DrueyDaniels(), DrueyNoonan()],
     abv = Any[Balling(), SimpleABV()],
-    gravity = Any[SugarGravityQuad(), SugarGravity()])
+    gravity = Any[SugarGravityQuad(), SugarGravity()],
+    refractometer = Any[TerrillCubic(), TerrillLinear()])
 
 # the supertype of the models of each kind
 const _MODEL_TYPES = (bitterness = BitternessModel, color = ColorModel, abv = ABVModel,
@@ -48,7 +51,7 @@ _model_name(m) = BrewQuiver._model_name(m)
 const _MODEL_TEXTS = Pair{Symbol, Vector{String}}[k => String[_model_name(m) for m in ms]
                                                   for (k, ms) in pairs(MODEL_CHOICES)]
 const _MODEL_LABELS = (bitterness = "bitterness", color = "color", abv = "alcohol",
-                       gravity = "sugar and gravity")
+                       gravity = "sugar and gravity", refractometer = "refractometer")
 const _MODEL_LABEL_LIST = Pair{Symbol, String}[k => String(getfield(_MODEL_LABELS, k))
                                                for k in keys(MODEL_CHOICES)]
 

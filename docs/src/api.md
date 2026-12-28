@@ -217,6 +217,15 @@ ModelChoice
 model_choices
 ```
 
+## Refractometer
+
+```@docs
+refractometer
+RefractometerResult
+refractometer_gravity(::Session, ::UnitfulBrewing.SugarContents)
+refractometer_final_gravity(::Session, ::UnitfulBrewing.SugarContents, ::UnitfulBrewing.SugarContents)
+```
+
 ## Units
 
 ```@docs
