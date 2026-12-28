@@ -33,6 +33,27 @@ uptodate_with(s) = isbrewed(s) && same_brew(result(s), brew(quiver(s); models = 
     @test models(s) == (bitterness = Rager(),)
 end
 
+@testset "The models window" begin
+    s = batch_session()
+    cs = model_choices(s)
+    @test [c.kind for c in cs] == collect(keys(MODEL_CHOICES))
+    @test cs[1] == ModelChoice(:bitterness, "bitterness", ["Tinseth", "Rager"], 1)
+    @test all(c.chosen == 1 for c in cs)                    # the defaults, in use
+    @test [length(c.choices) for c in cs] == [length(v) for v in values(MODEL_CHOICES)]
+
+    # the choice by its index, as a window has it
+    @test set_model(s, :bitterness, 2) == SetModels((bitterness = Rager(),))
+    apply!(s, set_model(s, :color, 3))
+    @test models_in_use(s).color == Mosher()
+    @test model_choices(s)[2] == ModelChoice(:color, "color",
+        ["Morey", "Daniels", "Mosher", "DrueyDaniels", "DrueyNoonan"], 3)
+    undo!(s)
+    @test model_choices(s)[2].chosen == 1
+    @test_throws ArgumentError set_model(s, :sweetness, 1)
+    @test_throws ArgumentError set_model(s, :color, 9)
+    @test_throws ArgumentError set_model(s, :color, 0)
+end
+
 
 @testset "Inventory and export" begin
     s = batch_session()
