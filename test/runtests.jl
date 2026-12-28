@@ -21,7 +21,7 @@ const DATA = joinpath(@__DIR__, "data")
     @test isempty(changed(s))                   # nothing changed since it was opened
     # (only the mash pH's: the crystal malt has no distilled water pH)
     @test only(warnings(s)).node === :mash && occursin("distilled water pH", only(warnings(s)).message)
-    @test models(s) == (;)
+    @test models(s) == Models()
 
     # other models
     s2 = Session(single_batch(); models = (bitterness = Rager(),))

@@ -154,6 +154,15 @@ apply!(s, set_model(s, :bitterness, Rager()))
 models_in_use(s).bitterness, format(node_summary(s, :wort).ibu)
 ```
 
+A models window has [`model_choices`](@ref), and chooses by the index of a choice; the
+session keeps them as a `Models` of BrewQuiver, one type whatever the models in it, so the
+WebAssembly build brews with any of them:
+
+```@example edit
+apply!(s, set_model(s, :color, 2))
+[(c.kind, c.choices[c.chosen]) for c in model_choices(s)]
+```
+
 [`inventory_rows`](@ref) compares what the brew needs with the stock of the library,
 [`consume_stock!`](@ref) takes it from the stock (not undoable: it changes the library, saved
 with [`save_library`](@ref)), and [`export_recipes`](@ref) writes the brew as BeerJSON

@@ -201,7 +201,8 @@ _format_in(x, u::Unitful.Units, eq) = _fits(x, u) ? format(_in_unit(x, u, eq); u
 format(p::UnitPreferences, t::Remaining; kwargs...) = format(p, t.time; kwargs...) * " remaining"
 format(p::UnitPreferences, t::At; kwargs...) = "at " * format(p, t.time; kwargs...)
 format(p::UnitPreferences, x; kwargs...) = format(x)
-format(s::Session, x; role = unit_role(x)) = format(s.units, x; role, eq = _models(s).gravity)
+format(s::Session, x; role = unit_role(x)) =
+    BrewQuiver._on_gravity(eq -> format(s.units, x; role, eq), _models(s).gravity)
 
 """
     input_unit(p::UnitPreferences, current; role = unit_role(current))
@@ -236,7 +237,9 @@ type of `current` (see [`parse_as`](@ref)): a number without a unit is in the un
 equivalence of its models. For the WebAssembly build.
 """
 function parse_as(s::Session, text::AbstractString, current::Unitful.Quantity; role = unit_role(current))
-    eq = _models(s).gravity
+    return BrewQuiver._on_gravity(eq -> _parse_as(s, text, current, role, eq), _models(s).gravity)
+end
+function _parse_as(s::Session, text, current, role, eq)
     (role === nothing || !haskey(s.units.index, role)) && return parse_as(text, current; eq)
     return _on_choice((c, u) -> parse_as(text, c; unit = u === :auto || !_fits(c, u) ? display_unit(c) : u, eq),
                       current, role, s.units.index[role])

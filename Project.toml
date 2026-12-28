@@ -1,6 +1,6 @@
 name = "BrewQuiverUICore"
 uuid = "a84b7d05-62f3-4b2e-bdcd-30013df68243"
-version = "0.0.8"
+version = "0.0.9"
 authors = ["Ricardo Rosa <rmsrosa@gmail.com>"]
 
 [deps]
@@ -21,13 +21,13 @@ BrewQuiverUICoreWasmTargetExt = "WasmTarget"
 
 [sources]
 BeerJSON = {rev = "v0.0.2", url = "https://github.com/JuliaBrewing/BeerJSON.jl"}
-BrewQuiver = {rev = "v0.0.18", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
+BrewQuiver = {rev = "v0.0.19", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
 BrewingFormulas = {rev = "v0.2.0", url = "https://github.com/JuliaBrewing/BrewingFormulas.jl"}
 UnitfulBrewing = {rev = "v0.2.0", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
 
 [compat]
 BeerJSON = "0.0.2"
-BrewQuiver = "0.0.18 - 0.0"
+BrewQuiver = "0.0.19 - 0.0"
 BrewingFormulas = "0.2"
 Logging = "1"
 PrecompileTools = "1"

@@ -5,21 +5,6 @@ module BrewQuiverUICoreWasmTargetExt
 using BrewQuiverUICore, BrewQuiver, WasmTarget
 const UI = BrewQuiverUICore
 
-# the session brews with the default models (the choice of models stays native: each choice
-# would compile the brew again), so its models and its brew have concrete types
-WasmTarget.@wasm_overlay UI._models(s::UI.Session) = BrewQuiver.DEFAULT_MODELS
-WasmTarget.@wasm_overlay UI.models_in_use(s::UI.Session) = BrewQuiver.DEFAULT_MODELS
-WasmTarget.@wasm_overlay UI._res(s::UI.Session) =
-    s.result::BrewQuiver.BrewResult{typeof(BrewQuiver.DEFAULT_MODELS)}
-
-# so the models window (`model_choices`) shows the default models here, and the command that
-# would change them is refused rather than taken and then ignored by the brew
-const OTHER_MODELS = "not in the web version, which brews with the default models"
-WasmTarget.@wasm_overlay UI.validate(c::UI.SetModels, q::BrewQuiver.Quiver) =
-    throw(UI.CommandError("Use other models", OTHER_MODELS))
-WasmTarget.@wasm_overlay UI.set_model(s::UI.Session, kind::Symbol, i::Int) =
-    throw(UI.CommandError("Use other models", OTHER_MODELS))
-
 # the warnings of the engine go through logging natively, which this build can't compile;
 # the engine silences them in this build
 WasmTarget.@wasm_overlay UI.collecting(f) = (f(), String[])
@@ -75,24 +60,28 @@ WasmTarget.@wasm_overlay function UI._same(a::BrewQuiver.Contents, b::BrewQuiver
 end
 
 
-# the history keeps copies of the quiver (its commands can't be dispatched on later): before
+# the history keeps copies of the quiver and the models (its commands can't be dispatched on
+# later): before
 # each step, to undo it, and after it, to redo it
 WasmTarget.@wasm_overlay UI._record_before(s::UI.Session, cmd::UI.EditCommand) =
-    UI.QuiverCopy(UI._copy_quiver(s.quiver))
+    UI.QuiverCopy(UI._copy_quiver(s.quiver), s.models)
 WasmTarget.@wasm_overlay UI._with_after(step::UI.Applied, s::UI.Session) =
     UI.Applied(step.command, step.record, step.affected, step.description, step.key, step.layout,
-               UI._copy_quiver(s.quiver))
+               UI.QuiverCopy(UI._copy_quiver(s.quiver), s.models))
 
 WasmTarget.@wasm_overlay function UI._revert_steps!(s::UI.Session, steps::Vector{UI.Applied})
     isempty(steps) && return s
     rec = first(steps).record::UI.QuiverCopy
     s.quiver = UI._copy_quiver(rec.quiver)
+    s.models = rec.models
     UI._all_layout(steps) ? empty!(s.changed) : UI._restore_brew!(s, UI.AllNodes())
     return s
 end
 
 WasmTarget.@wasm_overlay function UI._redo_steps!(s::UI.Session, steps::Vector{UI.Applied})
-    s.quiver = UI._copy_quiver(last(steps).after::UI.QuiverType)
+    after = last(steps).after::UI.QuiverCopy
+    s.quiver = UI._copy_quiver(after.quiver)
+    s.models = after.models
     return steps
 end
 

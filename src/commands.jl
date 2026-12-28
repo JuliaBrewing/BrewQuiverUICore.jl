@@ -120,10 +120,11 @@ struct Snapshot <: RevertRecord
     Snapshot(q::Quiver) = new(deepcopy(q))
 end
 
-# a copy of the quiver before a command, made without `deepcopy` (which the WebAssembly
-# build, whose history keeps these, can't compile); see `_copy_quiver`
+# a copy of the quiver, and the models, before a command, made without `deepcopy` (which the
+# WebAssembly build, whose history keeps these, can't compile); see `_copy_quiver`
 struct QuiverCopy <: RevertRecord
     quiver::QuiverType
+    models::Models
 end
 
 """
@@ -827,5 +828,5 @@ _check_parameter(c, q, p::Amount) = foreach(l -> _check_node(c, q, l), p.labels)
 _check_parameter(c, q, p::Setting) = _check_arrow(c, q, p.edge.first, p.edge.second, p.index)
 affected(::Solve, ::Quiver) = AllNodes()
 revert_record(::Solve, q::Quiver) = Snapshot(q)
-perform!(s, c::Solve) = solve!(s.quiver, c.targets; vary = c.vary, models = _models(s),
+perform!(s, c::Solve) = solve!(s.quiver, c.targets; vary = c.vary, models = _model_tuple(_models(s)),
                                rtol = c.rtol, maxiter = c.maxiter)

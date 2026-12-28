@@ -19,18 +19,29 @@ const _MODEL_TYPES = (bitterness = BitternessModel, color = ColorModel, abv = AB
                       gravity = Union{SugarGravity, SugarGravityQuad}, refractometer = RefractometerModel)
 
 """
+    SetModels(models::Models)
     SetModels(models::NamedTuple)
 
-Brews the session with the `models` of BrewingFormulas (overriding `DEFAULT_MODELS`; see
-[`MODEL_CHOICES`](@ref)), e.g. `SetModels((bitterness = Rager(),))`. The models are not part
-of the quiver, but of the session: the whole quiver is brewed again with them. Reverted by
-its [`Inverse`](@ref).
+Brews the session with the `models` of BrewingFormulas: a `Models` of BrewQuiver, or a
+NamedTuple overriding `DEFAULT_MODELS` (see [`MODEL_CHOICES`](@ref)), e.g.
+`SetModels((bitterness = Rager(),))`. The models are not part of the quiver, but of the
+session: the whole quiver is brewed again with them. Reverted by its [`Inverse`](@ref).
+A NamedTuple with a kind that has no models, or a model of another kind, is refused with an
+`ArgumentError`.
 """
-struct SetModels{M <: NamedTuple} <: EditCommand
-    models::M
+struct SetModels <: EditCommand
+    models::Models
 end
+function SetModels(m::NamedTuple)
+    for (k, x) in pairs(m)
+        haskey(_MODEL_TYPES, k) || _fail(() -> "there are no models of $k: " * join(keys(_MODEL_TYPES), ", "))
+        x isa _MODEL_TYPES[k] || _fail(() -> "$(_model_name(x)) is not a model of $k")
+    end
+    return SetModels(Models(m))
+end
+Base.:(==)(a::SetModels, b::SetModels) = a.models == b.models
 
-_model_name(m) = string(nameof(typeof(m)))
+_model_name(m) = BrewQuiver._model_name(m)
 
 # the texts of the choices of each kind, and the labels of the kinds (concrete data, made
 # once: the WebAssembly build cannot read the type of a value at run time)
@@ -49,13 +60,14 @@ let index_body = Expr(:block), set_body = Expr(:block), chosen_body = Expr(:bloc
         k = QuoteNode(kind)
         push!(index_body.args, :(kind === $k && m isa $(typeof(m)) && return $i))
         push!(set_body.args, :(kind === $k && i == $i &&
-            return SetModels(merge(s.models, NamedTuple{($k,)}(($m,))))))
+            return SetModels(_with_model(s.models, $k, $m))))
     end
     for kind in keys(MODEL_CHOICES)                     # the field read by its name, not by a
         k = QuoteNode(kind)                             # symbol known only at run time
         push!(chosen_body.args, :(kind === $k && return _model_index($k, models.$kind)))
     end
-    @eval function _model_index(kind::Symbol, m)
+    # (inlined: `m` is read from a field of an abstract type of `Models`)
+    @eval @inline function _model_index(kind::Symbol, m)
         $index_body
         return 0
     end
@@ -63,7 +75,7 @@ let index_body = Expr(:block), set_body = Expr(:block), chosen_body = Expr(:bloc
         $set_body
         return nothing
     end
-    @eval function _chosen_model(models::NamedTuple, kind::Symbol)
+    @eval function _chosen_model(models::Models, kind::Symbol)
         $chosen_body
         return 0
     end
@@ -93,9 +105,6 @@ Base.:(==)(a::ModelChoice, b::ModelChoice) =
 The models a session can brew with, as the data of a window: a [`ModelChoice`](@ref) for
 each kind, with the names of its choices and the index of the one in use (see
 [`models_in_use`](@ref)). [`set_model`](@ref) takes that index.
-
-In the WebAssembly build a session brews with the default models, so the window shows those,
-and `SetModels` is refused there.
 """
 function model_choices(s::Session)
     in_use = models_in_use(s)
@@ -107,14 +116,24 @@ function model_choices(s::Session)
     end
     return out
 end
-describe(c::SetModels) = isempty(c.models) ? "Use the default models" :
-    "Use the models " * join(("$k $(_model_name(m))" for (k, m) in pairs(c.models)), ", ")
-function validate(c::SetModels, q::Quiver)
-    for (k, m) in pairs(c.models)
-        haskey(_MODEL_TYPES, k) || _refuse(c, "there are no models of $k: " * join(keys(_MODEL_TYPES), ", "))
-        m isa _MODEL_TYPES[k] || _refuse(c, "$(_model_name(m)) is not a model of $k")
-    end
+# the models other than the defaults, named through the closed sets of the models of
+# BrewQuiver (WebAssembly)
+function describe(c::SetModels)
+    m, d = c.models, DEFAULT_MODELS
+    parts = String[]
+    BrewQuiver._on_gravity(x -> x == d.gravity, m.gravity) ||
+        push!(parts, "gravity " * BrewQuiver._on_gravity(BrewQuiver._model_name, m.gravity))
+    BrewQuiver._on_bitterness(x -> x == d.bitterness, m.bitterness) ||
+        push!(parts, "bitterness " * BrewQuiver._on_bitterness(BrewQuiver._model_name, m.bitterness))
+    BrewQuiver._on_color(x -> x == d.color, m.color) ||
+        push!(parts, "color " * BrewQuiver._on_color(BrewQuiver._model_name, m.color))
+    BrewQuiver._on_abv(x -> x == d.abv, m.abv) ||
+        push!(parts, "abv " * BrewQuiver._on_abv(BrewQuiver._model_name, m.abv))
+    BrewQuiver._on_refractometer(x -> x == d.refractometer, m.refractometer) ||
+        push!(parts, "refractometer " * BrewQuiver._on_refractometer(BrewQuiver._model_name, m.refractometer))
+    return isempty(parts) ? "Use the default models" : "Use the models " * join(parts, ", ")
 end
+validate(c::SetModels, q::Quiver) = nothing
 affected(::SetModels, ::Quiver) = AllNodes()
 revert_record(c::SetModels, q::Quiver) =
     throw(ArgumentError("the models are those of a session: apply SetModels to a session"))
@@ -122,15 +141,14 @@ _revert_record(s::Session, c::SetModels) = Inverse(SetModels(s.models))
 perform!(s, c::SetModels) = (s.models = c.models; nothing)
 
 """
-    models_in_use(s::Session)
+    models_in_use(s::Session) -> Models
 
-The models the session brews with: `DEFAULT_MODELS` with those of the session.
+The models the session brews with (the same as [`models`](@ref)).
 """
-models_in_use(s::Session) = merge(DEFAULT_MODELS, s.models)
+models_in_use(s::Session) = s.models
 
-# the models the session brews with, and its brew (when brewed): read through these, so that
-# the WebAssembly build, which brews with the default models, gives them concrete types
-_models(s::Session) = models_in_use(s)
+# the models the session brews with, and its brew (when brewed)
+_models(s::Session) = s.models
 _res(s::Session) = s.result::BrewResult
 
 """
@@ -141,7 +159,27 @@ The command that brews the session with `model` for `kind` (e.g. `:bitterness`),
 other models. Given an index, the choice `i` of that kind, as [`model_choices`](@ref) lists
 them, which is what a models window has.
 """
-set_model(s::Session, kind::Symbol, model) = SetModels(merge(s.models, NamedTuple{(kind,)}((model,))))
+function set_model(s::Session, kind::Symbol, model)
+    haskey(_MODEL_TYPES, kind) || _fail(() -> "there are no models of $kind: " * join(keys(_MODEL_TYPES), ", "))
+    model isa _MODEL_TYPES[kind] || _fail(() -> "$(_model_name(model)) is not a model of $kind")
+    return SetModels(_with_model(s.models, kind, model))
+end
+
+# the models `ms` with `m` for `kind`
+function _with_model(ms::Models, kind::Symbol, m)
+    kind === :gravity && return Models(m, ms.bitterness, ms.color, ms.abv, ms.refractometer)
+    kind === :bitterness && return Models(ms.gravity, m, ms.color, ms.abv, ms.refractometer)
+    kind === :color && return Models(ms.gravity, ms.bitterness, m, ms.abv, ms.refractometer)
+    kind === :abv && return Models(ms.gravity, ms.bitterness, ms.color, m, ms.refractometer)
+    kind === :refractometer && return Models(ms.gravity, ms.bitterness, ms.color, ms.abv, m)
+    _fail(() -> "there are no models of $kind: " * join(keys(_MODEL_TYPES), ", "))
+end
+
+# the models as the NamedTuple that `solve!` takes, of one concrete type whatever the models
+# in it (WebAssembly)
+_model_tuple(ms::Models) = NamedTuple{(:gravity, :bitterness, :color, :abv, :refractometer),
+    Tuple{GravityModel, BitternessModel, ColorModel, ABVModel, RefractometerModel}}(
+    (ms.gravity, ms.bitterness, ms.color, ms.abv, ms.refractometer))
 function set_model(s::Session, kind::Symbol, i::Int)
     cmd = _model_command(s, kind, i)
     if cmd === nothing
