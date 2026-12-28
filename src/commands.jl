@@ -120,10 +120,11 @@ struct Snapshot <: RevertRecord
     Snapshot(q::Quiver) = new(deepcopy(q))
 end
 
-# a copy of the quiver before a command, made without `deepcopy` (which the WebAssembly
-# build, whose history keeps these, can't compile); see `_copy_quiver`
+# a copy of the quiver, and the models, before a command, made without `deepcopy` (which the
+# WebAssembly build, whose history keeps these, can't compile); see `_copy_quiver`
 struct QuiverCopy <: RevertRecord
     quiver::QuiverType
+    models::Models
 end
 
 """

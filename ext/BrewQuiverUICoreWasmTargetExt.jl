@@ -60,24 +60,28 @@ WasmTarget.@wasm_overlay function UI._same(a::BrewQuiver.Contents, b::BrewQuiver
 end
 
 
-# the history keeps copies of the quiver (its commands can't be dispatched on later): before
+# the history keeps copies of the quiver and the models (its commands can't be dispatched on
+# later): before
 # each step, to undo it, and after it, to redo it
 WasmTarget.@wasm_overlay UI._record_before(s::UI.Session, cmd::UI.EditCommand) =
-    UI.QuiverCopy(UI._copy_quiver(s.quiver))
+    UI.QuiverCopy(UI._copy_quiver(s.quiver), s.models)
 WasmTarget.@wasm_overlay UI._with_after(step::UI.Applied, s::UI.Session) =
     UI.Applied(step.command, step.record, step.affected, step.description, step.key, step.layout,
-               UI._copy_quiver(s.quiver))
+               UI.QuiverCopy(UI._copy_quiver(s.quiver), s.models))
 
 WasmTarget.@wasm_overlay function UI._revert_steps!(s::UI.Session, steps::Vector{UI.Applied})
     isempty(steps) && return s
     rec = first(steps).record::UI.QuiverCopy
     s.quiver = UI._copy_quiver(rec.quiver)
+    s.models = rec.models
     UI._all_layout(steps) ? empty!(s.changed) : UI._restore_brew!(s, UI.AllNodes())
     return s
 end
 
 WasmTarget.@wasm_overlay function UI._redo_steps!(s::UI.Session, steps::Vector{UI.Applied})
-    s.quiver = UI._copy_quiver(last(steps).after::UI.QuiverType)
+    after = last(steps).after::UI.QuiverCopy
+    s.quiver = UI._copy_quiver(after.quiver)
+    s.models = after.models
     return steps
 end
 

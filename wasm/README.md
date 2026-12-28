@@ -70,7 +70,7 @@ table) is compared through a digest of its characters.
   - the warnings of the engine are silenced (BrewQuiver's own build silences them), so the
     warnings are those of UICore (vessels overfilled), not those of the mash pH;
   - an error caught has no text of its own (a refused command says "not valid");
-  - undo and redo restore copies of the quiver, and quick successive edits are not merged
+  - undo and redo restore copies of the quiver and of the models, and quick successive edits are not merged
     (there is no clock).
 
 ## Keeping the code compilable

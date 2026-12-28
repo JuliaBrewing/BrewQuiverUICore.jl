@@ -2,8 +2,8 @@
 
 # a command applied to a session, with what reverts it and the nodes it affected; and, taken
 # when it was applied (its type then concrete), its description, its merge key as text,
-# whether it only changes the layout, and in the WebAssembly build the quiver after it (for
-# redo; `nothing` natively, where the command is applied again)
+# whether it only changes the layout, and in the WebAssembly build the quiver and the models
+# after it (for redo; `nothing` natively, where the command is applied again)
 struct Applied
     command::EditCommand
     record::RevertRecord
@@ -11,7 +11,7 @@ struct Applied
     description::String
     key::Union{Nothing, String}
     layout::Bool
-    after::Union{Nothing, QuiverType}
+    after::Union{Nothing, QuiverCopy}
 end
 
 """

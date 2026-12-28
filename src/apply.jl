@@ -99,7 +99,7 @@ _update_brew!(s::Session, ::LayoutOnly, aff, rec, cmd) = (empty!(s.changed); s)
 # undo the change of the quiver recorded by `rec` (not the brew)
 _revert!(s::Session, rec::Inverse) = (perform!(s, rec.command); s)
 _revert!(s::Session, rec::Snapshot) = (s.quiver = deepcopy(rec.quiver); s)
-_revert!(s::Session, rec::QuiverCopy) = (s.quiver = _copy_quiver(rec.quiver); s)
+_revert!(s::Session, rec::QuiverCopy) = (s.quiver = _copy_quiver(rec.quiver); s.models = rec.models; s)
 
 # the selection follows renamed nodes, and the arrows after a removed one
 _update_selection!(s::Session, ::EditCommand) = s

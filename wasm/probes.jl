@@ -28,6 +28,9 @@ end
 # a gravity of a summary in sg, `NaN` where it does not apply: the value is narrowed to its
 # concrete type first (`ustrip` on a `Union{Missing, ...}` fails in the WebAssembly build)
 sg_of(x::Union{Missing, typeof(1.0u"sg")}) = x isa typeof(1.0u"sg") ? Float64(ustrip(x)) : NaN
+# (the same for bitterness and alcohol)
+ibu_of(x::Union{Missing, BrewQuiverUICore._IBU}) = x isa BrewQuiverUICore._IBU ? Float64(ustrip(x)) : NaN
+pct_of(x::Union{Missing, BrewQuiverUICore._PCT}) = x isa BrewQuiverUICore._PCT ? Float64(ustrip(x)) : NaN
 
 # a gravity as `format` shows it (its digest)
 u_format(sg::Float64) = digest(format(sg * u"sg"))
@@ -222,11 +225,11 @@ function u_choose(json::String)
     apply!(s, set_model(s, :color, 2))
     apply!(s, set_model(s, :gravity, 2))
     n = node_summary(s, :chilled)
-    x += ustrip(n.ibu isa Missing ? 0.0u"IBU" : n.ibu) + digest(n.color)
+    x += ibu_of(n.ibu) + digest(n.color)
     apply!(s, set_model(s, :color, 3))
     apply!(s, set_model(s, :abv, 2))
     b = node_summary(s, :beer)
-    x += digest(b.color) + (b.abv isa Missing ? 0.0 : ustrip(b.abv))
+    x += digest(b.color) + pct_of(b.abv)
     sol = apply!(s, Solve(Target[Target(:chilled, "gravity", 13.0, "plato")], Amount(:pale, :crystal)))
     x += digest(solution_rows(s, sol).targets[1].reached)
     for _ in 1:6
@@ -263,7 +266,7 @@ const PROBES = [
     (name = "u_units", f = u_units, types = (String,), args = (SINGLE_BATCH,), js = u_units_js, gap = false),
     (name = "u_solve", f = u_solve, types = (String,), args = (SINGLE_BATCH,), js = u_solve_js, gap = false),
     (name = "u_save", f = u_save, types = (String,), args = (SINGLE_BATCH,), js = u_save_js, gap = false),
-    (name = "u_choose", f = u_choose, types = (String,), args = (SINGLE_BATCH,), js = u_choose_js, gap = true),
+    (name = "u_choose", f = u_choose, types = (String,), args = (SINGLE_BATCH,), js = u_choose_js, gap = false),
     (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
     (name = "u_models", f = u_models, types = (String,), args = (SINGLE_BATCH,), js = u_models_js, gap = false),
 ]

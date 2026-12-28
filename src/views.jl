@@ -110,15 +110,16 @@ function _results(s::Session, label::Symbol)
     c = _res(s)[label]
     ph = first(_mash_ph(c))
     iszero(mass(c.liquid)) && return _Results(missing, missing, missing, missing, missing, missing, missing, missing, ph)
-    # (each model through the closed sets of BrewQuiver: WebAssembly)
+    # (each model through the closed sets of BrewQuiver, one value at a time: WebAssembly)
     m = _models(s)
-    v, g, og, i, co2 = BrewQuiver._on_gravity(m.gravity) do eq
-        (_in(_L, volume(c; eq)), _in(_SG, gravity(c; eq)), _in(_SG, original_gravity(c; eq)),
-         _in(_IBU, ibu(c; eq)), _in(_VOLS, carbonation(c; eq)))
-    end
-    a = BrewQuiver._on_gravity(eq -> BrewQuiver._on_abv(x -> _in(_PCT, abv(x, c; eq)), m.abv), m.gravity)
-    col = BrewQuiver._on_gravity(eq -> BrewQuiver._on_color(x -> _in(_SRM, srm(x, c; eq)), m.color), m.gravity)
-    return _Results(v, g, og, a, i, col, _in(_DEGC, temperature(liquid(c))), co2, ph)
+    g = m.gravity
+    on(f) = BrewQuiver._on_gravity(f, g)
+    return _Results(_in(_L, on(eq -> volume(c; eq))), _in(_SG, on(eq -> gravity(c; eq))),
+                    _in(_SG, on(eq -> original_gravity(c; eq))),
+                    _in(_PCT, on(eq -> BrewQuiver._on_abv(x -> abv(x, c; eq), m.abv))),
+                    _in(_IBU, on(eq -> ibu(c; eq))),
+                    _in(_SRM, on(eq -> BrewQuiver._on_color(x -> srm(x, c; eq), m.color))),
+                    _in(_DEGC, temperature(liquid(c))), _in(_VOLS, on(eq -> carbonation(c; eq))), ph)
 end
 
 # whether a solid is a grain to mash (solids are read through BrewQuiver's closed set of
