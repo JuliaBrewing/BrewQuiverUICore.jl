@@ -163,6 +163,15 @@ apply!(s, set_model(s, :color, 2))
 [(c.kind, c.choices[c.chosen]) for c in model_choices(s)]
 ```
 
+The refractometer model is used by [`refractometer`](@ref), a calculator beside the quiver:
+the gravity of a wort, and the apparent final gravity of a beer, from readings in Brix. It
+changes nothing in the session:
+
+```@example edit
+r = refractometer(s, "12", "6.5")
+r.original_text, r.final_text, r.model
+```
+
 [`inventory_rows`](@ref) compares what the brew needs with the stock of the library,
 [`consume_stock!`](@ref) takes it from the stock (not undoable: it changes the library, saved
 with [`save_library`](@ref)), and [`export_recipes`](@ref) writes the brew as BeerJSON

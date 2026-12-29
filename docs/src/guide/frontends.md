@@ -31,6 +31,7 @@ keeps it, and removed items leave it.
 | adding a lot | a picker over [`search_ingredients`](@ref), then [`add_lot!`](@ref) with the name chosen; [`set_ingredient!`](@ref) to change it |
 | a refused edit | show the message of the [`CommandError`](@ref): the session is unchanged |
 | quitting, opening | ask when [`isdirty`](@ref) |
+| a refractometer calculator | [`refractometer`](@ref) with the readings typed, showing its `original_text` and `final_text`; the model is chosen in the models window. It is a tool beside the quiver, not part of it: nothing is stored or undone |
 | saving where there are no files (a browser) | [`quiver_text`](@ref) for the text of the file, for the page to hand to the user, then [`mark_saved!`](@ref) |
 
 ## Data of the frontend

@@ -88,3 +88,35 @@ end
     @test_throws ArgumentError consume_stock!(f)
     @test_throws ArgumentError export_recipes(f, "x.json")
 end
+
+@testset "Refractometer" begin
+    s = batch_session()
+    doc, h = state(s), length(s.history.undo)
+    @test model_choices(s)[end] == ModelChoice(:refractometer, "refractometer",
+                                               ["TerrillCubic", "TerrillLinear"], 1)
+    r = refractometer(s, "12", "6.5")
+    @test r.initial == 12.0u"Brix" && r.final == 6.5u"Brix"
+    @test r.original_gravity ≈ refractometer_gravity(12u"Brix")
+    @test r.final_gravity ≈ refractometer_final_gravity(TerrillCubic(), 12u"Brix", 6.5u"Brix")
+    @test r.original_text == format(s, r.original_gravity) && r.final_text == format(s, r.final_gravity)
+    @test r.model == "TerrillCubic"
+    @test refractometer_gravity(s, 12u"Brix"; wcf = 1.0) ≈ uconvert(u"°P", 12u"Brix")
+    @test state(s) == doc && length(s.history.undo) == h     # nothing stored, nothing undoable
+
+    # the model of the session, chosen by its index
+    apply!(s, set_model(s, :refractometer, 2))
+    @test models(s).refractometer == TerrillLinear()
+    @test refractometer(s, "12", "6.5 Brix").final_gravity ≈
+          refractometer_final_gravity(TerrillLinear(), 12u"Brix", 6.5u"Brix")
+    @test describe(SetModels(models(s))) == "Use the models refractometer TerrillLinear"
+    undo!(s)
+    @test refractometer(s, "12").model == "TerrillCubic"
+
+    # readings left empty give no gravity; text that is not a reading is refused
+    r = refractometer(s, "12")
+    @test r.original_gravity !== nothing && r.final_gravity === nothing && r.final_text == ""
+    r = refractometer(s, "", "")
+    @test r.initial === nothing && r.original_gravity === nothing && r.original_text == ""
+    @test refractometer(s, "", "6").final_gravity === nothing
+    @test_throws ArgumentError refractometer(s, "twelve")
+end
