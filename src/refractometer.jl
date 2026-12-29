@@ -71,5 +71,5 @@ function refractometer(s::Session, initial::AbstractString, final::AbstractStrin
     fg = bi === nothing || bf === nothing ? nothing : _in(_SG, refractometer_final_gravity(s, bi, bf; wcf))
     return RefractometerResult(bi, bf, og, fg, og === nothing ? "" : format(s, og),
                                fg === nothing ? "" : format(s, fg),
-                               BrewQuiver._on_refractometer(BrewQuiver._model_name, s.models.refractometer))
+                               BrewQuiver._on_refractometer(model_name, s.models.refractometer))
 end
