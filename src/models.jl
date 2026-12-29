@@ -19,7 +19,7 @@ const MODEL_CHOICES = (
 
 # the supertype of the models of each kind
 const _MODEL_TYPES = (bitterness = BitternessModel, color = ColorModel, abv = ABVModel,
-                      gravity = Union{SugarGravity, SugarGravityQuad}, refractometer = RefractometerModel)
+                      gravity = BrewQuiver.GravityModel, refractometer = RefractometerModel)
 
 """
     SetModels(models::Models)
@@ -44,7 +44,9 @@ function SetModels(m::NamedTuple)
 end
 Base.:(==)(a::SetModels, b::SetModels) = a.models == b.models
 
-_model_name(m) = BrewQuiver._model_name(m)
+# the name of a model (of BrewingFormulas' `model_name`), or of the type of a value that is
+# not a model, for the messages that refuse it
+_model_name(m) = applicable(model_name, m) ? model_name(m) : string(nameof(typeof(m)))
 
 # the texts of the choices of each kind, and the labels of the kinds (concrete data, made
 # once: the WebAssembly build cannot read the type of a value at run time)
@@ -125,15 +127,15 @@ function describe(c::SetModels)
     m, d = c.models, DEFAULT_MODELS
     parts = String[]
     BrewQuiver._on_gravity(x -> x == d.gravity, m.gravity) ||
-        push!(parts, "gravity " * BrewQuiver._on_gravity(BrewQuiver._model_name, m.gravity))
+        push!(parts, "gravity " * BrewQuiver._on_gravity(model_name, m.gravity))
     BrewQuiver._on_bitterness(x -> x == d.bitterness, m.bitterness) ||
-        push!(parts, "bitterness " * BrewQuiver._on_bitterness(BrewQuiver._model_name, m.bitterness))
+        push!(parts, "bitterness " * BrewQuiver._on_bitterness(model_name, m.bitterness))
     BrewQuiver._on_color(x -> x == d.color, m.color) ||
-        push!(parts, "color " * BrewQuiver._on_color(BrewQuiver._model_name, m.color))
+        push!(parts, "color " * BrewQuiver._on_color(model_name, m.color))
     BrewQuiver._on_abv(x -> x == d.abv, m.abv) ||
-        push!(parts, "abv " * BrewQuiver._on_abv(BrewQuiver._model_name, m.abv))
+        push!(parts, "abv " * BrewQuiver._on_abv(model_name, m.abv))
     BrewQuiver._on_refractometer(x -> x == d.refractometer, m.refractometer) ||
-        push!(parts, "refractometer " * BrewQuiver._on_refractometer(BrewQuiver._model_name, m.refractometer))
+        push!(parts, "refractometer " * BrewQuiver._on_refractometer(model_name, m.refractometer))
     return isempty(parts) ? "Use the default models" : "Use the models " * join(parts, ", ")
 end
 validate(c::SetModels, q::Quiver) = nothing

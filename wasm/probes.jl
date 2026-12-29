@@ -109,7 +109,8 @@ function u_inspect(json::String)
     for a in k.incoming
         d += digest(a.kind)
     end
-    plato = uconvert(u"°P", 1.050u"sg", models_in_use(s).gravity)
+    # (the model read through the closed set of BrewQuiver: its field has an abstract type)
+    plato = BrewQuiver._on_gravity(eq -> uconvert(u"°P", 1.050u"sg", eq), models_in_use(s).gravity)
     return d + Float64(ustrip(plato))
 end
 
