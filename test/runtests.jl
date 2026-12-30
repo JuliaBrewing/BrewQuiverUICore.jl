@@ -4,6 +4,7 @@ using UnitfulBrewing
 using BrewingFormulas
 using BrewQuiver
 using BrewQuiverUICore
+import BeerJSON
 
 include("quivers.jl")
 
@@ -117,6 +118,30 @@ end
     @test_throws ArgumentError import_recipe(bitter, 2)
     @test_throws ArgumentError import_recipe(bitter, "Nothing")
     @test all(w -> w.node === nothing || occursin("pH", w.message), warnings(s))  # the import's own, and the mash pH's
+
+    # from a text, as a frontend without files has it: the same as from the file
+    text = read(bitter, String)
+    @test recipe_names_text(text) == recipe_names(bitter) == try_recipe_names_text(text)
+    t = import_recipe_text(text, name; calibration = BrewhouseEfficiency())
+    @test document(quiver(t)) == document(quiver(s)) && filepath(t) === nothing
+    @test [w.message for w in warnings(t)] == [w.message for w in warnings(s)]
+    @test document(quiver(try_import_recipe_text(text, 1; calibration = BrewhouseEfficiency()))) ==
+          document(quiver(s))
+    @test_throws ArgumentError import_recipe_text(text, 2)
+    @test_throws ArgumentError import_recipe_text(text, "Nothing")
+    lib = Library()
+    @test library(import_recipe_text(text; library = lib)) === lib
+
+    # failures as values, with fixed reasons
+    @test try_recipe_names_text("{") == ImportFailure(NOT_BEERJSON)
+    @test try_import_recipe_text("not json") == ImportFailure(NOT_BEERJSON)
+    @test try_import_recipe_text("{\"beerjson\": {\"version\": 2}}") == ImportFailure(NO_SUCH_RECIPE)
+    @test try_import_recipe_text(text, 2) == ImportFailure(NO_SUCH_RECIPE)
+    @test try_import_recipe_text(text, "Nothing") == ImportFailure(NO_SUCH_RECIPE)
+    @test recipe_names_text("{\"beerjson\": {\"version\": 2}}") == String[]
+    sour = joinpath(pkgdir(BeerJSON), "test", "samples", "real", "SourMash.json")
+    @test_throws Exception import_recipe(sour)
+    @test try_import_recipe_text(read(sour, String)) == ImportFailure(NOT_IMPORTABLE)
 end
 
 @testset "Selection" begin

@@ -9,6 +9,10 @@ const UI = BrewQuiverUICore
 # the engine silences them in this build
 WasmTarget.@wasm_overlay UI.collecting(f) = (f(), String[])
 
+# a library does not complete the records of an imported recipe: BrewQuiver refuses one in
+# this build (it would need its records by abstract type)
+WasmTarget.@wasm_overlay UI._quiver_of(r, library::UI.Library; kwargs...) = BrewQuiver.Quiver(r; kwargs...)
+
 # errors caught can't be read: the functions that catch them catch any, as a refusal with a
 # message of its own
 const NO_TEXT = "not valid (the WebAssembly build has no text for it)"

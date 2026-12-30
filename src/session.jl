@@ -258,38 +258,159 @@ open_session(path::AbstractString; models = (;), history::History = History(),
 
 """
     recipe_names(path)
+    recipe_names_text(text)
 
-The names of the recipes of the BeerJSON document at `path`.
+The names of the recipes of the BeerJSON document at `path`, or in the text `text` (as a
+frontend without files has it: a browser reads the file the user picks). Both read the
+document as BeerJSON.jl's `fromjsontext` does, and throw what it throws when the text is not
+a BeerJSON document. See [`try_recipe_names_text`](@ref) for a failure as a value.
 """
-recipe_names(path::AbstractString) =
-    [r.name for r in something(readjson(BeerJSONParser, path).beerjson.recipes, [])]
+recipe_names(path::AbstractString) = recipe_names_text(read(path, String))
+recipe_names_text(text::AbstractString) = _recipe_names(_beerjson(text).beerjson.recipes)
+@doc (@doc recipe_names) recipe_names_text
 
-"""
-    import_recipe(path, which = 1; models = (;), kwargs...)
+# the BeerJSON document of a text, with the numeric types of the documents BeerJSON.jl reads
+# (`fromjsontext` compiles to WebAssembly)
+_beerjson(text::AbstractString) = fromjsontext(BeerJSONParser{Int, Float64}, text)
 
-A new, unsaved session of the quiver of a recipe of the BeerJSON document at `path`: the
-recipe `which`, by index or by name (see [`recipe_names`](@ref)). The keyword arguments go
-to `Quiver(recipe; ...)` of BrewQuiver (e.g. `calibration`); a `library` completes the
-records of the recipe there, and becomes the [`library`](@ref) of the session. What the
-import warns about is kept in the [`warnings`](@ref) of the session.
-"""
-function import_recipe(path::AbstractString, which::Union{Integer, AbstractString} = 1;
-                       models = (;), library::Union{Nothing, Library} = nothing, kwargs...)
-    rs = something(readjson(BeerJSONParser, path).beerjson.recipes, [])
-    r = _pick(rs, which, path)
-    q, messages = collecting(() -> library === nothing ? Quiver(r; kwargs...) : Quiver(r; library, kwargs...))
-    return Session(q; models, notes = [BrewWarning(nothing, m) for m in messages],
-                   library = something(library, Library()))
+# the names of the recipes of a document (its `recipes`, `nothing` when it has none)
+_recipe_names(::Nothing) = String[]
+_recipe_names(rs::AbstractVector) = String[r.name for r in rs]
+
+# the index of the recipe `which` (by index or by name) among `rs`, 0 if there is none
+_recipe_index(::Nothing, which) = 0
+_recipe_index(rs::AbstractVector, i::Integer) = 1 ≤ i ≤ length(rs) ? Int(i) : 0
+function _recipe_index(rs::AbstractVector, name::AbstractString)
+    for i in eachindex(rs)
+        rs[i].name == name && return i
+    end
+    return 0
 end
 
-function _pick(rs, i::Integer, path)
-    1 ≤ i ≤ length(rs) || throw(ArgumentError("$path has $(length(rs)) recipes, not $i"))
-    return rs[i]
+"""
+    import_recipe(path, which = 1; models = (;), library = nothing, kwargs...)
+    import_recipe_text(text, which = 1; models = (;), library = nothing, kwargs...)
+
+A new, unsaved session of the quiver of a recipe of the BeerJSON document at `path`, or in
+the text `text`: the recipe `which`, by index or by name (see [`recipe_names`](@ref)). The
+keyword arguments go to `Quiver(recipe; ...)` of BrewQuiver (e.g. `calibration`); a
+`library` completes the records of the recipe there, and becomes the [`library`](@ref) of
+the session. What the import warns about is kept in the [`warnings`](@ref) of the session.
+Throws an `ArgumentError` if there is no such recipe, and what BrewQuiver throws for a
+recipe it refuses. See [`try_import_recipe_text`](@ref) for a failure as a value.
+
+In the WebAssembly build the import keeps no warnings (BrewQuiver drops them there), and a
+`library` does not complete the records of the recipe (BrewQuiver refuses one there): it is
+only the library of the session.
+"""
+import_recipe(path::AbstractString, which::Union{Integer, AbstractString} = 1; kwargs...) =
+    _import_recipe(read(path, String), which, path; kwargs...)
+import_recipe_text(text::AbstractString, which::Union{Integer, AbstractString} = 1; kwargs...) =
+    _import_recipe(text, which, "the document"; kwargs...)
+@doc (@doc import_recipe) import_recipe_text
+
+function _import_recipe(text, which, where; models = (;), library::Union{Nothing, Library} = nothing,
+                        kwargs...)
+    rs = _beerjson(text).beerjson.recipes
+    i = _recipe_index(rs, which)
+    (i == 0 || rs === nothing) && _no_recipe(rs, which, where)
+    return _import(rs[i], models, library; kwargs...)
 end
-function _pick(rs, name::AbstractString, path)
-    i = findfirst(r -> r.name == name, rs)
-    i === nothing && throw(ArgumentError("$path has no recipe named $(repr(name))"))
-    return rs[i]
+
+# the error of a recipe that is not there
+_no_recipe(rs, i::Integer, where) =
+    _fail(() -> "$where has $(rs === nothing ? 0 : length(rs)) recipes, not $i")
+_no_recipe(rs, name::AbstractString, where) = _fail(() -> "$where has no recipe named \"$name\"")
+
+# the session of a recipe, with what its import warned about (nothing in the WebAssembly
+# build, where `collecting` is replaced)
+function _import(r, models, library; kwargs...)
+    q, messages = collecting(() -> _quiver_of(r, library; kwargs...))
+    return Session(q; models, notes = BrewWarning[BrewWarning(nothing, m) for m in messages],
+                   library = library === nothing ? Library() : library)
+end
+
+# the quiver of a recipe, with its records completed by a library (not in the WebAssembly
+# build, where the extension replaces the method with a library)
+_quiver_of(r, ::Nothing; kwargs...) = Quiver(r; kwargs...)
+_quiver_of(r, library::Library; kwargs...) = Quiver(r; library, kwargs...)
+
+"""
+    ImportFailure
+
+Why an import of a recipe from a text failed, as [`try_import_recipe_text`](@ref) and
+[`try_recipe_names_text`](@ref) give it: its `reason`, one of the fixed texts
+[`NOT_BEERJSON`](@ref), [`NO_SUCH_RECIPE`](@ref) and [`NOT_IMPORTABLE`](@ref).
+"""
+struct ImportFailure
+    reason::String
+end
+
+"""
+    NOT_BEERJSON
+    NO_SUCH_RECIPE
+    NOT_IMPORTABLE
+
+The reasons of an [`ImportFailure`](@ref): the text is not a BeerJSON document; it has no
+recipe `which`; BrewQuiver cannot import the recipe (e.g. a souring mash step, or no
+ingredients).
+"""
+const NOT_BEERJSON = "not a BeerJSON document"
+const NO_SUCH_RECIPE = "no such recipe"
+const NOT_IMPORTABLE = "the recipe cannot be imported"
+@doc (@doc NOT_BEERJSON) NO_SUCH_RECIPE
+@doc (@doc NOT_BEERJSON) NOT_IMPORTABLE
+
+"""
+    try_recipe_names_text(text) -> Union{Vector{String}, ImportFailure}
+    try_import_recipe_text(text, which = 1; models = (;), library = nothing, kwargs...)
+        -> Union{Session, ImportFailure}
+
+[`recipe_names_text`](@ref) and [`import_recipe_text`](@ref), giving an
+[`ImportFailure`](@ref) instead of throwing: the text is not a BeerJSON document
+([`NOT_BEERJSON`](@ref)), it has no recipe `which` ([`NO_SUCH_RECIPE`](@ref)), or the
+recipe cannot be imported ([`NOT_IMPORTABLE`](@ref)). For a frontend compiled to
+WebAssembly, which cannot read the message of an error it catches. As for
+`import_recipe_text`, the WebAssembly build keeps no warnings of the import, and a `library`
+does not complete the records of the recipe there.
+"""
+function try_recipe_names_text(text::AbstractString)::Union{Vector{String}, ImportFailure}
+    doc = _try_beerjson(text)
+    doc === nothing && return ImportFailure(NOT_BEERJSON)
+    return _recipe_names(doc.beerjson.recipes)
+end
+
+function try_import_recipe_text(text::AbstractString, which::Union{Integer, AbstractString} = 1;
+                                models = (;), library::Union{Nothing, Library} = nothing,
+                                kwargs...)::Union{Session, ImportFailure}
+    doc = _try_beerjson(text)
+    doc === nothing && return ImportFailure(NOT_BEERJSON)
+    rs = doc.beerjson.recipes
+    rs === nothing && return ImportFailure(NO_SUCH_RECIPE)
+    i = _recipe_index(rs, which)
+    i == 0 && return ImportFailure(NO_SUCH_RECIPE)
+    s = _try_import(rs[i], models, library; kwargs...)
+    return s === nothing ? ImportFailure(NOT_IMPORTABLE) : s
+end
+
+@doc (@doc try_recipe_names_text) try_import_recipe_text
+
+# the document of a text, or `nothing` if it is not one (the error is not read: WebAssembly)
+function _try_beerjson(text)
+    try
+        return _beerjson(text)
+    catch
+        return nothing
+    end
+end
+
+# the session of a recipe, or `nothing` if it cannot be imported
+function _try_import(r, models, library; kwargs...)::Union{Nothing, Session}
+    try
+        return _import(r, models, library; kwargs...)
+    catch
+        return nothing
+    end
 end
 
 """

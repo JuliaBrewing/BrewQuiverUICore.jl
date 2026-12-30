@@ -14,7 +14,7 @@ using BrewingFormulas
 using BrewQuiver
 import TOML
 import BeerJSON
-using BeerJSON: BeerJSONParser, readjson, writejson
+using BeerJSON: BeerJSONParser, readjson, writejson, fromjsontext
 using Logging: Logging, AbstractLogger, LogLevel, Warn, with_logger
 
 include("brewstate.jl")
@@ -47,6 +47,8 @@ export ItemRef, NodeRef, ArrowRef, isvalid_ref
 
 # sessions
 export Session, open_session, import_recipe, recipe_names, save!, quiver_text, brew!
+export import_recipe_text, recipe_names_text, try_import_recipe_text, try_recipe_names_text
+export ImportFailure, NOT_BEERJSON, NO_SUCH_RECIPE, NOT_IMPORTABLE
 export quiver, result, status, changed, warnings, filepath, models
 export selection, select!, Add, deselect!, clear_selection!
 
