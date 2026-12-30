@@ -21,8 +21,16 @@ end
 entry(p) = WasmTarget.Entry(something(p.js, p.f), map(T -> T === String ? WasmTarget.WasmExternRef : T, p.types);
                             name = p.name)
 
+# the argument sets of a probe: its `args`, or each of them when it is a vector of tuples (the
+# module is compiled once, and called on each)
+argsets(p) = p.args isa AbstractVector ? p.args : [p.args]
+
+# the JSON of an argument
+jsonarg(a) = a isa String ? BrewQuiver.JSON.json(a) : repr(a)
+
 function probe(p; verbose = true)
-    native = p.f(p.args...)
+    sets = argsets(p)
+    natives = [p.f(a...) for a in sets]
     t0 = time()
     bytes = try
         WasmTarget.compile([entry(p)]; config = WasmTarget.Config(exception_mode = :control))
@@ -41,13 +49,28 @@ function probe(p; verbose = true)
     end
     file = joinpath(BUILD, p.name * ".wasm")
     write(file, bytes)
-    argsfile = joinpath(BUILD, p.name * ".args.json")
-    write(argsfile, "[" * join((a isa String ? BrewQuiver.JSON.json(a) : repr(a) for a in p.args), ",") * "]")
-    out = read(`node $(joinpath(@__DIR__, "run.mjs")) $file $(p.name) $argsfile`, String)
-    wasm = parse(Float64, match(r"\"result\":([^}]*)", out).captures[1])
-    ok = wasm === native
-    println("$(p.name): compiled in $t s, $(length(bytes)) bytes; native $native, wasm $wasm",
-            ok ? ", identical" : ", DIFFERENT", ok && p.gap ? " (no longer a gap: set gap = false)" : "")
+    # (all the argument sets in one run: a sequence of calls of the entry)
+    callsfile = joinpath(BUILD, p.name * ".calls.json")
+    write(callsfile, "{\"calls\":[" * join(("[" * join([jsonarg(p.name); [jsonarg(x) for x in a]], ",") * "]"
+                                             for a in sets), ",") * "]}")
+    out = read(`node $(joinpath(@__DIR__, "run.mjs")) $file calls $callsfile`, String)
+    m = match(r"\"results\":\[([^\]]*)\]", out)
+    wasms = m === nothing ? Float64[] :
+            [something(tryparse(Float64, x), NaN) for x in split(m.captures[1], ",")]
+    ok = length(wasms) == length(natives) && all(wasms .=== natives)
+    if length(sets) == 1
+        println("$(p.name): compiled in $t s, $(length(bytes)) bytes; native $(only(natives)), wasm ",
+                isempty(wasms) ? "none" : first(wasms), ok ? ", identical" : ", DIFFERENT",
+                ok && p.gap ? " (no longer a gap: set gap = false)" : "")
+    else
+        same = count(i -> i <= length(wasms) && wasms[i] === natives[i], eachindex(natives))
+        println("$(p.name): compiled in $t s, $(length(bytes)) bytes; $same of $(length(natives)) ",
+                "argument sets identical to native", ok && p.gap ? " (no longer a gap: set gap = false)" : "")
+        ok || for i in eachindex(natives)
+            w = i <= length(wasms) ? wasms[i] : NaN
+            w === natives[i] || println("  set $i: native $(natives[i]), wasm $w")
+        end
+    end
     return (name = p.name, ok)
 end
 

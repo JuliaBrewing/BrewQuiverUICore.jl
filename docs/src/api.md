@@ -38,7 +38,15 @@ isvalid_ref
 Session
 open_session
 import_recipe
+import_recipe_text
 recipe_names
+recipe_names_text
+try_import_recipe_text
+try_recipe_names_text
+ImportFailure
+NOT_BEERJSON
+NO_SUCH_RECIPE
+NOT_IMPORTABLE
 save!
 quiver_text
 brew!

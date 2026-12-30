@@ -32,6 +32,7 @@ keeps it, and removed items leave it.
 | a refused edit | show the message of the [`CommandError`](@ref): the session is unchanged |
 | quitting, opening | ask when [`isdirty`](@ref) |
 | a refractometer calculator | [`refractometer`](@ref) with the readings typed, showing its `original_text` and `final_text`; the model is chosen in the models window. It is a tool beside the quiver, not part of it: nothing is stored or undone |
+| importing a recipe where there are no files (a browser) | the text of the file the user picks to [`try_recipe_names_text`](@ref), a chooser when there are several, then [`try_import_recipe_text`](@ref) with the index chosen: a new unsaved session, or an [`ImportFailure`](@ref) whose fixed `reason` the page can show (the WebAssembly build cannot read an error) |
 | saving where there are no files (a browser) | [`quiver_text`](@ref) for the text of the file, for the page to hand to the user, then [`mark_saved!`](@ref) |
 
 ## Data of the frontend

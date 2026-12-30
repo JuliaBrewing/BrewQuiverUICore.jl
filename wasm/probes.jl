@@ -3,6 +3,7 @@
 # compared with native Julia. See README.md.
 
 using Unitful, UnitfulBrewing, BrewingFormulas, BrewQuiver, BrewQuiverUICore, WasmTarget
+import BeerJSON
 
 # the file of quivers of the single-batch template, as the app gives it to a session
 const SINGLE_BATCH = let io = IOBuffer()
@@ -252,15 +253,71 @@ function u_refract(json::String)
     return x + (r.final_gravity === nothing ? 1000.0 : 0.0) + digest(r.original_text)
 end
 
+# The texts of the sample documents of BeerJSON.jl that hold a recipe (those BrewQuiver
+# refuses to import included), and a text that is not JSON: the probes of the import of a
+# recipe from a text are run on each
+function recipe_samples()
+    samples = joinpath(pkgdir(BeerJSON), "test", "samples")
+    out = String["{ not json"]
+    for d in sort!(readdir(samples; join = true))
+        isdir(d) || continue
+        for name in sort!(readdir(d))
+            endswith(name, ".json") || continue
+            text = read(joinpath(d, name), String)
+            r = try_recipe_names_text(text)
+            r isa Vector{String} && !isempty(r) && push!(out, text)
+        end
+    end
+    return out
+end
+const RECIPE_SAMPLES = recipe_samples()
+
+# a quantity of a summary, -1 where it does not apply (narrowed to its concrete type first)
+ibu_or(x::Union{Missing, BrewQuiverUICore._IBU}) = x isa BrewQuiverUICore._IBU ? Float64(ustrip(x)) : -1.0
+sg_or(x::Union{Missing, typeof(1.0u"sg")}) = x isa typeof(1.0u"sg") ? Float64(ustrip(x)) : -1.0
+
+# the names of the recipes of a text: their number and a digest of them, or the reason of the
+# failure
+function u_recipe_names(json::String)
+    r = try_recipe_names_text(json)
+    r isa ImportFailure && return digest(r.reason)
+    d = 1000.0 * length(r)
+    for n in r
+        d += digest(n)
+    end
+    return d
+end
+
+# the first recipe of a text imported as a session (or the reason it is not): the number of
+# its nodes, its first labels, and the bitterness and original gravity of its last node; and
+# the reason a recipe past the last is not there
+function u_import(json::String)
+    d = 0.0
+    s = try_import_recipe_text(json)
+    if s isa ImportFailure
+        d += digest(s.reason)
+    else
+        ns = node_summaries(s)
+        d += 1000.0 * length(ns)
+        for i in 1:min(3, length(ns))
+            d += digest(String(ns[i].label))
+        end
+        d += ibu_or(ns[end].ibu) + sg_or(ns[end].original_gravity)
+    end
+    f = try_import_recipe_text(json, 99)
+    return d + (f isa ImportFailure ? 10.0 * digest(f.reason) : 0.0)
+end
+
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose, :u_refract)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose, :u_refract, :u_recipe_names, :u_import)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
 # the probes: name, function, argument types and arguments, and whether it is a known gap
 # (not compiling yet: reported, without failing the run); `js` is the entry compiled for a
-# probe with a String
+# probe with a String. `args` is one tuple of arguments, or a vector of them: the module is
+# then compiled once and called on each, and each result compared with native
 const PROBES = [
     (name = "u_format", f = u_format, types = (Float64,), args = (1.0523,), js = nothing, gap = false),
     (name = "u_parse", f = u_parse, types = (String,), args = ("2500 mL",), js = u_parse_js, gap = false),
@@ -282,6 +339,10 @@ const PROBES = [
     (name = "u_save", f = u_save, types = (String,), args = (SINGLE_BATCH,), js = u_save_js, gap = false),
     (name = "u_choose", f = u_choose, types = (String,), args = (SINGLE_BATCH,), js = u_choose_js, gap = false),
     (name = "u_refract", f = u_refract, types = (String,), args = (SINGLE_BATCH,), js = u_refract_js, gap = false),
+    (name = "u_recipe_names", f = u_recipe_names, types = (String,), args = [(t,) for t in RECIPE_SAMPLES],
+     js = u_recipe_names_js, gap = false),
+    (name = "u_import", f = u_import, types = (String,), args = [(t,) for t in RECIPE_SAMPLES],
+     js = u_import_js, gap = false),
     (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
     (name = "u_models", f = u_models, types = (String,), args = (SINGLE_BATCH,), js = u_models_js, gap = false),
 ]

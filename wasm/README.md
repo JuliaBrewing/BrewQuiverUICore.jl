@@ -44,6 +44,8 @@ table) is compared through a digest of its characters.
 | `u_save(json)` | a lot of gypsum added and connected, the quiver written with `quiver_text` and opened again |
 | `u_choose(json)` | models chosen by index (`set_model`), brewed with two different sets, solved with them, and undone |
 | `u_refract(json)` | the refractometer calculator (`refractometer`) with readings typed, with the default model and with the other chosen by index |
+| `u_recipe_names(json)` | the names of the recipes of a BeerJSON text (`try_recipe_names_text`): their number and a digest, or the reason of the failure; on each sample of BeerJSON.jl with a recipe, and on a text that is not JSON |
+| `u_import(json)` | the first recipe of a BeerJSON text imported as a session (`try_import_recipe_text`): its nodes, first labels, bitterness and original gravity, or the reason it is not imported; and the reason for a recipe past the last; on the same texts |
 | `u_saved(json)` | the saved marker of a session whose text the frontend saves: `mark_saved!`, then an edit, then undone |
 | `u_models(json)` | the data of the models window (`model_choices`): the labels, the names of the choices and the one in use |
 
@@ -66,11 +68,16 @@ table) is compared through a digest of its characters.
   so the brew with any of them is compiled once. A model read from a `Models` has an
   abstract type: pass it to a formula through BrewQuiver's closed sets of models
   (`_on_gravity`, `_on_color`, ...), as `src/views.jl` does.
+- Import a BeerJSON recipe from the text of the file the user picks, with
+  `try_recipe_names_text` and `try_import_recipe_text`: a failure is an `ImportFailure`
+  with a fixed reason, since an error caught has no text here.
 - What differs from the native build, by the extension
   `ext/BrewQuiverUICoreWasmTargetExt.jl`:
   - the warnings of the engine are silenced (BrewQuiver's own build silences them), so the
     warnings are those of UICore (vessels overfilled), not those of the mash pH;
   - an error caught has no text of its own (a refused command says "not valid");
+  - an imported recipe keeps no warnings of the import, and a `library` does not complete
+    its records (BrewQuiver refuses one in this build);
   - undo and redo restore copies of the quiver and of the models, and quick successive edits are not merged
     (there is no clock).
 
