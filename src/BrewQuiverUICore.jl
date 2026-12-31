@@ -39,6 +39,7 @@ include("units.jl")
 include("inspect.jl")
 include("refractometer.jl")
 include("contributions.jl")
+include("forms.jl")
 
 # brew state
 export AbstractBrewStatus, Brewed, BrewFailed, isbrewed, BrewWarning
@@ -50,7 +51,7 @@ export ItemRef, NodeRef, ArrowRef, isvalid_ref
 export Session, open_session, import_recipe, recipe_names, save!, quiver_text, brew!
 export import_recipe_text, recipe_names_text, try_import_recipe_text, try_recipe_names_text
 export ImportFailure, NOT_BEERJSON, NO_SUCH_RECIPE, NOT_IMPORTABLE
-export LotContribution, lot_contributions
+export LotContribution, lot_contributions, lot_form, LOT_FORMS
 export quiver, result, status, changed, warnings, filepath, models
 export selection, select!, Add, deselect!, clear_selection!
 

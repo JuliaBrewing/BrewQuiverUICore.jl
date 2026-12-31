@@ -267,6 +267,32 @@ function u_contrib(json::String)
     return d
 end
 
+# the forms of the lots: those of the single batch, and of a lot of each other form added
+# (a salt, an acid, a liquid extract, whole hops, a liquid yeast; as `Contents`: building
+# them from `ingredient => amount` reads a caught error), as their places in LOT_FORMS
+function form_index(f::Symbol)
+    for (i, x) in enumerate(LOT_FORMS)
+        x === f && return i
+    end
+    return 0
+end
+function u_forms(json::String)
+    s = session_of(json)
+    apply!(s, AddNode(:gypsum, Contents(Salt(Gypsum()) => 4.0u"g")))
+    apply!(s, AddNode(:lactic, Contents(Acid(LacticAcid(); name = "Lactic acid") => 2.0u"mL")))
+    apply!(s, AddNode(:lme, Contents(Fermentable("LME"; kind = :extract) => 1.0u"kg")))
+    apply!(s, AddNode(:whole, Contents(Hop("Whole"; alpha = 0.05, form = :leaf) => 0.01u"kg")))
+    apply!(s, AddNode(:liquid_yeast, Contents(Culture("Liquid"; form = :liquid) => 1.0)))
+    d = 0.0
+    for (k, n) in enumerate(nodes(s.quiver))
+        d += k * form_index(lot_form(s, n))
+    end
+    for c in lot_contributions(s, :beer)
+        d += 100.0 * form_index(c.form)
+    end
+    return d
+end
+
 # The texts of the sample documents of BeerJSON.jl that hold a recipe (those BrewQuiver
 # refuses to import included), and a text that is not JSON: the probes of the import of a
 # recipe from a text are run on each
@@ -324,7 +350,7 @@ end
 
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose, :u_refract, :u_recipe_names, :u_import, :u_contrib)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose, :u_refract, :u_recipe_names, :u_import, :u_contrib, :u_forms)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -358,6 +384,7 @@ const PROBES = [
     (name = "u_import", f = u_import, types = (String,), args = [(t,) for t in RECIPE_SAMPLES],
      js = u_import_js, gap = false),
     (name = "u_contrib", f = u_contrib, types = (String,), args = (SINGLE_BATCH,), js = u_contrib_js, gap = false),
+    (name = "u_forms", f = u_forms, types = (String,), args = (SINGLE_BATCH,), js = u_forms_js, gap = false),
     (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
     (name = "u_models", f = u_models, types = (String,), args = (SINGLE_BATCH,), js = u_models_js, gap = false),
 ]
