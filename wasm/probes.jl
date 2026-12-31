@@ -253,6 +253,20 @@ function u_refract(json::String)
     return x + (r.final_gravity === nothing ? 1000.0 : 0.0) + digest(r.original_text)
 end
 
+# what each lot gives to the beer: the shares, the points, the IBU and the texts of each lot
+# (narrowed before use: a measure is `missing` where it does not apply)
+f_or(x::Union{Missing, Float64}) = x isa Float64 ? x : -1.0
+function u_contrib(json::String)
+    s = session_of(json)
+    d = 0.0
+    for c in lot_contributions(s, :beer)
+        d += digest(String(c.label)) + 1000.0 * (f_or(c.gravity) + f_or(c.color) + f_or(c.bitterness))
+        d += f_or(c.gravity_points) + ibu_or(c.ibu)
+        d += digest(c.gravity_text) + digest(c.color_text) + digest(c.bitterness_text)
+    end
+    return d
+end
+
 # The texts of the sample documents of BeerJSON.jl that hold a recipe (those BrewQuiver
 # refuses to import included), and a text that is not JSON: the probes of the import of a
 # recipe from a text are run on each
@@ -310,7 +324,7 @@ end
 
 # the entries compiled for the probes with a String: taking a JavaScript string
 for f in (:u_parse, :u_open, :u_apply, :u_undo, :u_table, :u_style, :u_layout, :u_timeline, :u_inspect,
-          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose, :u_refract, :u_recipe_names, :u_import)
+          :u_positions, :u_select, :u_template, :u_catalog, :u_units, :u_solve, :u_save, :u_saved, :u_models, :u_choose, :u_refract, :u_recipe_names, :u_import, :u_contrib)
     @eval $(Symbol(f, :_js))(x::WasmTarget.WasmExternRef) = $f(WasmTarget.from_js_string(x))
 end
 
@@ -343,6 +357,7 @@ const PROBES = [
      js = u_recipe_names_js, gap = false),
     (name = "u_import", f = u_import, types = (String,), args = [(t,) for t in RECIPE_SAMPLES],
      js = u_import_js, gap = false),
+    (name = "u_contrib", f = u_contrib, types = (String,), args = (SINGLE_BATCH,), js = u_contrib_js, gap = false),
     (name = "u_saved", f = u_saved, types = (String,), args = (SINGLE_BATCH,), js = u_saved_js, gap = false),
     (name = "u_models", f = u_models, types = (String,), args = (SINGLE_BATCH,), js = u_models_js, gap = false),
 ]

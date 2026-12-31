@@ -180,5 +180,6 @@ include("catalog.jl")
 include("models.jl")
 include("units.jl")
 include("styles.jl")
+include("contributions.jl")
 
 end

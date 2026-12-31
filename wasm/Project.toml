@@ -9,11 +9,13 @@ WasmTarget = "9f3a1415-1112-405b-ae89-c61daf9872bd"
 
 [sources]
 BeerJSON = {rev = "v0.0.4", url = "https://github.com/JuliaBrewing/BeerJSON.jl"}
-BrewQuiver = {rev = "v0.0.21", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
+BrewQuiver = {rev = "v0.0.22", url = "https://github.com/JuliaBrewing/BrewQuiver.jl"}
 BrewQuiverUICore = {path = ".."}
 BrewingFormulas = {rev = "v0.2.1", url = "https://github.com/JuliaBrewing/BrewingFormulas.jl"}
 UnitfulBrewing = {rev = "v0.2.1", url = "https://github.com/JuliaBrewing/UnitfulBrewing.jl"}
-WasmTarget = {rev = "main", url = "https://github.com/GroupTherapyOrg/WasmTarget.jl"}
+# (pinned to the last revision of 0.8.2, the version `[compat]` asks for, as BrewQuiver's
+# wasm/Project.toml pins it: WasmTarget's main is at 0.9)
+WasmTarget = {rev = "91dc9fbbd2bc069fb4c66eafdc790d54e3080b1d", url = "https://github.com/GroupTherapyOrg/WasmTarget.jl"}
 
 [compat]
 WasmTarget = "0.8.2"
