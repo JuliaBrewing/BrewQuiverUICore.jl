@@ -275,7 +275,10 @@ The beer styles in `data/bjcp2021.tsv` are the vital statistics (OG, FG, ABV, IB
 color) of the BJCP 2021 Beer Style Guidelines, © Beer Judge Certification Program
 ([bjcp.org](https://www.bjcp.org)), converted from the BeerJSON document of
 [beerjson/bjcp-json](https://github.com/beerjson/bjcp-json) (MIT License, © 2022 BeerJSON).
+They are the BJCP's, not covered by the package's MIT License: see
+[`data/README.md`](data/README.md) for their source and the BJCP's terms.
 
 ## License
 
-MIT.
+MIT, for the code. The BJCP style data in `data/` are under the BJCP's own terms
+(see [`data/README.md`](data/README.md)).

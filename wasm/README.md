@@ -47,6 +47,7 @@ table) is compared through a digest of its characters.
 | `u_recipe_names(json)` | the names of the recipes of a BeerJSON text (`try_recipe_names_text`): their number and a digest, or the reason of the failure; on each sample of BeerJSON.jl with a recipe, and on a text that is not JSON |
 | `u_import(json)` | the first recipe of a BeerJSON text imported as a session (`try_import_recipe_text`): its nodes, first labels, bitterness and original gravity, or the reason it is not imported; and the reason for a recipe past the last; on the same texts |
 | `u_contrib(json)` | what each lot gives to the beer (`lot_contributions`): its shares of the gravity points, the colour and the bitterness, its points and IBU, and their texts |
+| `u_forms(json)` | the form of each lot (`lot_form`, and the `form` of `lot_contributions`), with a salt, an acid, a liquid extract, whole hops and a liquid yeast added |
 | `u_saved(json)` | the saved marker of a session whose text the frontend saves: `mark_saved!`, then an edit, then undone |
 | `u_models(json)` | the data of the models window (`model_choices`): the labels, the names of the choices and the one in use |
 

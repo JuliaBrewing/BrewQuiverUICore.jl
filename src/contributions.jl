@@ -9,7 +9,7 @@ Each measure is `missing`, with the text `""`, where it does not apply to the lo
 bitterness of a malt, the gravity and the colour of a hop), so that a table leaves the cell
 blank rather than showing a zero:
 
-- `label`: the lot;
+- `label`: the lot; `form`, the form of what it holds (see [`lot_form`](@ref));
 - `gravity`: its share, 0 to 1, of the extract behind the original gravity of the product;
   `gravity_points`, the points of that original gravity it gives (the share times
   1000 × (OG − 1), in sg);
@@ -26,6 +26,7 @@ reaches the product.
 """
 struct LotContribution
     label::Symbol
+    form::Symbol
     gravity::Union{Missing, Float64}
     gravity_points::Union{Missing, Float64}
     gravity_text::String
@@ -52,7 +53,7 @@ function lot_contributions(s::Session, product::Symbol)
     out = LotContribution[]
     if !isbrewed(s)
         for n in nodes(q)
-            isempty(predecessors(q, n)) && push!(out, _no_contribution(n))
+            isempty(predecessors(q, n)) && push!(out, _no_contribution(n, _form(q[n].initial)))
         end
         return out
     end
@@ -69,7 +70,7 @@ function lot_contributions(s::Session, product::Symbol)
         has_b = hop || x.isoalpha > 0.0u"mg"
         gp = x.extract_share * points
         b = x.isoalpha_share * total_ibu
-        push!(out, LotContribution(x.lot,
+        push!(out, LotContribution(x.lot, _form(q[x.lot].initial),
             has_g ? x.extract_share : missing, has_g ? gp : missing,
             has_g ? _percent(x.extract_share) * " · " * format(gp; digits = 1) * " points" : "",
             has_c ? x.color_share : missing, has_c ? _percent(x.color_share) : "",
@@ -79,8 +80,8 @@ function lot_contributions(s::Session, product::Symbol)
     return out
 end
 
-_no_contribution(n::Symbol) =
-    LotContribution(n, missing, missing, "", missing, "", missing, missing, "")
+_no_contribution(n::Symbol, form::Symbol) =
+    LotContribution(n, form, missing, missing, "", missing, "", missing, missing, "")
 
 # a share as a percentage
 _percent(x::Float64) = format(100.0 * x; digits = 0) * "%"

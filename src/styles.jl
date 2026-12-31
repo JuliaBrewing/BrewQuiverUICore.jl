@@ -44,8 +44,10 @@ end
     BJCP_STYLES
 
 The 110 styles of the BJCP 2021 Beer Style Guidelines, with their vital statistics (see
-[`Style`](@ref)). Beer styles © Beer Judge Certification Program (bjcp.org); the data are
-those of the BeerJSON document of `beerjson/bjcp-json` (MIT License), in `data/bjcp2021.tsv`.
+[`Style`](@ref)). Beer styles © BJCP, Inc. (Beer Judge Certification Program, bjcp.org);
+the data are those of the BeerJSON document of `beerjson/bjcp-json`, in `data/bjcp2021.tsv`.
+They are not covered by the package's MIT License, but by the BJCP's own terms: see
+`data/README.md`.
 """
 const BJCP_STYLES = _read_styles(_STYLES_FILE, "BJCP 2021")
 

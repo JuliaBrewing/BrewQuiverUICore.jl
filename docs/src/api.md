@@ -232,6 +232,13 @@ lot_contributions
 LotContribution
 ```
 
+## Lot forms
+
+```@docs
+lot_form
+LOT_FORMS
+```
+
 ## Refractometer
 
 ```@docs

@@ -1,5 +1,6 @@
 # BJCP 2021 Beer Style Guidelines: the vital statistics of each style (OG, FG, ABV in %, IBU, SRM).
-# Beer styles (c) Beer Judge Certification Program (BJCP), https://www.bjcp.org.
+# Beer styles (c) BJCP, Inc. (Beer Judge Certification Program), https://www.bjcp.org; not covered by
+# the package's MIT License: see data/README.md for the source and the BJCP's terms.
 # Converted from the BeerJSON document of beerjson/bjcp-json (MIT License, (c) 2022 BeerJSON),
 # https://github.com/beerjson/bjcp-json, styles/bjcp_styleguide-2021.json at fe9063dff1e86c3aa9d8c65a1c730b4a807e48c3;
 # gravities given as points (1055) read as 1.055. Empty ranges: the style's statistics vary with its base style.
