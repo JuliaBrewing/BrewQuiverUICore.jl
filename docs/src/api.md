@@ -225,6 +225,13 @@ ModelChoice
 model_choices
 ```
 
+## Lot contributions
+
+```@docs
+lot_contributions
+LotContribution
+```
+
 ## Refractometer
 
 ```@docs
